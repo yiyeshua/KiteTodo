@@ -69,6 +69,11 @@
                         <ui:SymbolIcon Symbol="NoteEdit24"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="轻量笔记" TargetPageType="{x:Type pages:QuickNotePage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Document24"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="数据导出" TargetPageType="{x:Type pages:ExportPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="ArrowExportUp24"/>

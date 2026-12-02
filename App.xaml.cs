@@ -383,6 +383,9 @@ public partial class App : Application
         if (!NotebookPage.ConfirmPendingChangesForActivePage())
             return;
 
+        // 轻量笔记是自动保存，退出前强制把未到期的改动写回磁盘
+        QuickNotePage.FlushPendingChangesForActivePage();
+
         ReminderService.Instance.Stop();
         _trayIcon?.Dispose();
         _trayIcon = null;
@@ -391,6 +394,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // 兜底：无论从哪种途径退出，都把轻量笔记的改动写回磁盘
+        QuickNotePage.FlushPendingChangesForActivePage();
         ReminderService.Instance.Stop();
         _trayIcon?.Dispose();
         base.OnExit(e);

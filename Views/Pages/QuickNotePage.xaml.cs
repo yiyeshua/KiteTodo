@@ -1,0 +1,330 @@
+// ============================================================================
+// QuickNotePage.xaml.cs — 轻量记事本页面代码后台
+// 纯文件存储 + 多标签 + 2 秒防抖自动保存。
+// 关键点：切换标签、离开页面、退出程序前都会立即写回磁盘，避免内容丢失。
+// ============================================================================
+
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Navigation;
+using System.Windows.Threading;
+using KiteTodo.Models;
+using KiteTodo.Views;
+using KiteTodo.ViewModels;
+
+namespace KiteTodo.Views.Pages;
+
+/// <summary>
+/// 轻量记事本页面：左侧真实磁盘目录树，右侧多标签 .txt 编辑器。
+/// </summary>
+public partial class QuickNotePage : Page
+{
+    /// <summary>当前活跃的页面实例，供程序退出前强制保存</summary>
+    private static QuickNotePage? _activeInstance;
+
+    /// <summary>自动保存间隔：输入停止 2 秒后写盘</summary>
+    private static readonly TimeSpan AutoSaveDelay = TimeSpan.FromSeconds(2);
+
+    private readonly QuickNoteViewModel _vm = new();
+    private readonly DispatcherTimer _autoSaveTimer;
+    private bool _syncingTreeSelection;
+
+    public QuickNotePage()
+    {
+        InitializeComponent();
+        DataContext = _vm;
+
+        _autoSaveTimer = new DispatcherTimer { Interval = AutoSaveDelay };
+        _autoSaveTimer.Tick += OnAutoSaveTimerTick;
+        _vm.PropertyChanged += OnViewModelPropertyChanged;
+
+        Loaded += (_, _) =>
+        {
+            _activeInstance = this;
+            if (NavigationService != null)
+            {
+                NavigationService.Navigating -= OnNavigationServiceNavigating;
+                NavigationService.Navigating += OnNavigationServiceNavigating;
+            }
+            ExpandAllTreeItems();
+        };
+
+        Unloaded += (_, _) =>
+        {
+            FlushPendingAutoSave();
+            if (NavigationService != null)
+                NavigationService.Navigating -= OnNavigationServiceNavigating;
+            if (ReferenceEquals(_activeInstance, this))
+                _activeInstance = null;
+        };
+    }
+
+    /// <summary>供 App 退出时调用：把尚未写盘的改动立即保存</summary>
+    public static void FlushPendingChangesForActivePage()
+    {
+        var page = _activeInstance;
+        if (page == null)
+            return;
+
+        page._autoSaveTimer.Stop();
+        page._vm.SaveAllDirtyTabs();
+    }
+
+    // ===== 自动保存 =====
+
+    private void OnAutoSaveTimerTick(object? sender, EventArgs e)
+    {
+        _autoSaveTimer.Stop();
+        _vm.SaveAllDirtyTabs();
+
+        // 保存失败（如文件被占用）时保持脏状态，下一轮继续重试
+        if (_vm.HasDirtyTabs())
+            _autoSaveTimer.Start();
+    }
+
+    private void ScheduleAutoSave()
+    {
+        _autoSaveTimer.Stop();
+        _autoSaveTimer.Start();
+    }
+
+    private void FlushPendingAutoSave()
+    {
+        if (_autoSaveTimer.IsEnabled)
+            _autoSaveTimer.Stop();
+        _vm.SaveAllDirtyTabs();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 切换标签前先落盘，防止用户输入后立刻切走导致丢失
+        if (e.PropertyName == nameof(QuickNoteViewModel.ActiveTab))
+        {
+            FlushPendingAutoSave();
+            return;
+        }
+
+        // ViewModel 选中节点变化（如新建后自动选中）时同步到 TreeView
+        if (e.PropertyName == nameof(QuickNoteViewModel.SelectedNode))
+            SyncTreeSelection(_vm.SelectedNode);
+    }
+
+    private void OnTreeSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (_syncingTreeSelection)
+            return;
+
+        _vm.SelectedNode = e.NewValue as QuickNoteNode;
+    }
+
+    /// <summary>把 ViewModel 的选中节点反映到 TreeView 界面上</summary>
+    private void SyncTreeSelection(QuickNoteNode? node)
+    {
+        if (node == null || NoteTree == null)
+            return;
+
+        var item = FindTreeViewItem(NoteTree, node);
+        if (item == null)
+            return;
+
+        _syncingTreeSelection = true;
+        try
+        {
+            item.IsSelected = true;
+            item.BringIntoView();
+        }
+        finally
+        {
+            _syncingTreeSelection = false;
+        }
+    }
+
+    /// <summary>在数据项对应的树容器已生成时找到它</summary>
+    private static TreeViewItem? FindTreeViewItem(ItemsControl parent, object dataItem)
+    {
+        if (parent.ItemContainerGenerator.ContainerFromItem(dataItem) is TreeViewItem direct)
+            return direct;
+
+        for (var i = 0; i < parent.Items.Count; i++)
+        {
+            if (parent.ItemContainerGenerator.ContainerFromIndex(i) is not TreeViewItem child)
+                continue;
+
+            var found = FindTreeViewItem(child, dataItem);
+            if (found != null)
+                return found;
+        }
+        return null;
+    }
+
+    private void OnNavigationServiceNavigating(object? sender, NavigatingCancelEventArgs e)
+    {
+        FlushPendingAutoSave();
+    }
+
+    private void OnPagePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // Ctrl+S 立即保存全部标签
+        if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            FlushPendingAutoSave();
+        }
+    }
+
+    private void OnEditorTextChanged(object sender, TextChangedEventArgs e)
+    {
+        // 文本内容已通过双向绑定实时同步到 QuickNoteTab.Content，
+        // 脏状态由 OnContentChanged 与已保存快照比较后自动维护。
+        ScheduleAutoSave();
+    }
+
+    // ===== 树操作 =====
+
+    private void OnTreeMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.SelectedNode is { NodeType: QuickNoteNodeType.Document } node)
+            _vm.OpenNode(node);
+    }
+
+    private void OnRefreshClick(object sender, RoutedEventArgs e)
+    {
+        FlushPendingAutoSave();
+        _vm.RefreshTree();
+        ExpandAllTreeItems();
+    }
+
+    private void OnCloseTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.DataContext is not QuickNoteTab tab)
+            return;
+
+        _vm.ActiveTab = tab;
+        _vm.CloseTab(tab);
+        e.Handled = true;
+    }
+
+    private void OnRenameClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.SelectedNode == null)
+        {
+            _vm.StatusText = "请先选中要重命名的项";
+            return;
+        }
+
+        ShowRenameDialog(_vm.SelectedNode);
+    }
+
+    private static QuickNoteNode? GetNodeFromSender(object sender)
+    {
+        return (sender as MenuItem)?.DataContext as QuickNoteNode;
+    }
+
+    /// <summary>右键菜单操作前，先把右键的节点设为当前选中项</summary>
+    private void SelectNode(QuickNoteNode? node)
+    {
+        if (node != null)
+            _vm.SelectedNode = node;
+    }
+
+    private void ShowRenameDialog(QuickNoteNode node)
+    {
+        var dialog = new QuickNoteInputDialog("重命名", node.Name)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        FlushPendingAutoSave();
+        _vm.SelectedNode = node;
+        _vm.RenameSelected(dialog.InputText);
+        ExpandAllTreeItems();
+    }
+
+    private void OnCtxOpen(object sender, RoutedEventArgs e)
+    {
+        var node = GetNodeFromSender(sender);
+        SelectNode(node);
+        if (node != null)
+            _vm.OpenNode(node);
+    }
+
+    private void OnCtxNewDocument(object sender, RoutedEventArgs e)
+    {
+        SelectNode(GetNodeFromSender(sender));
+        _vm.NewDocumentCommand.Execute(null);
+        ExpandAllTreeItems();
+    }
+
+    private void OnCtxNewFolder(object sender, RoutedEventArgs e)
+    {
+        SelectNode(GetNodeFromSender(sender));
+        _vm.NewFolderCommand.Execute(null);
+        ExpandAllTreeItems();
+    }
+
+    private void OnCtxNewChild(object sender, RoutedEventArgs e)
+    {
+        SelectNode(GetNodeFromSender(sender));
+        _vm.NewChildDocumentCommand.Execute(null);
+        ExpandAllTreeItems();
+    }
+
+    private void OnCtxRename(object sender, RoutedEventArgs e)
+    {
+        var node = GetNodeFromSender(sender);
+        if (node != null)
+            ShowRenameDialog(node);
+    }
+
+    private void OnCtxDelete(object sender, RoutedEventArgs e)
+    {
+        var node = GetNodeFromSender(sender);
+        if (node == null)
+            return;
+
+        var result = MessageBox.Show(
+            $"确定删除「{node.Name}」吗？\n该操作会一并删除其中的所有笔记，且无法撤销。",
+            "轻量笔记",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (result != MessageBoxResult.Yes)
+            return;
+
+        SelectNode(node);
+        FlushPendingAutoSave();
+        _vm.DeleteNodeCommand.Execute(null);
+    }
+
+    private void OnCtxExplorer(object sender, RoutedEventArgs e)
+    {
+        SelectNode(GetNodeFromSender(sender));
+        _vm.OpenInExplorerCommand.Execute(null);
+    }
+
+    /// <summary>刷新目录后重新展开所有层级（TreeView 默认折叠）</summary>
+    private void ExpandAllTreeItems()
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            SetExpanded(NoteTree, true);
+            // 刷新后容器重新生成，再同步一次选中状态
+            SyncTreeSelection(_vm.SelectedNode);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private static void SetExpanded(ItemsControl parent, bool expanded)
+    {
+        for (var i = 0; i < parent.Items.Count; i++)
+        {
+            if (parent.ItemContainerGenerator.ContainerFromIndex(i) is not TreeViewItem item)
+                continue;
+
+            item.IsExpanded = expanded;
+            SetExpanded(item, expanded);
+        }
+    }
+}
