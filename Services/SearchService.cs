@@ -7,6 +7,7 @@ public class SearchService
     private readonly TodoService _todoService = new();
     private readonly BacklogService _backlogService = new();
     private readonly NoteService _noteService = new();
+    private readonly QuickNoteService _quickNoteService = new();
 
     public List<SearchResultItem> Search(string keyword)
     {
@@ -45,6 +46,20 @@ public class SearchService
             Description = item.Content,
             MetaText = $"更新于 {item.UpdatedAt:yyyy-MM-dd HH:mm}"
         }));
+
+        // 轻量笔记是磁盘上的纯 txt，不在 LiteDB 里，单独扫描
+        foreach (var hit in _quickNoteService.Search(keyword))
+        {
+            results.Add(new SearchResultItem
+            {
+                TargetType = SearchTargetType.QuickNote,
+                Section = "轻量笔记",
+                Title = hit.Title,
+                Description = hit.Excerpt,
+                FilePath = hit.FilePath,
+                MetaText = _quickNoteService.GetDisplayPath(hit.FilePath)
+            });
+        }
 
         return results
             .OrderBy(result => result.Section)

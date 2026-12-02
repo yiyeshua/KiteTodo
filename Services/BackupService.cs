@@ -16,6 +16,12 @@ public class BackupData
     public List<BacklogItem> Backlogs { get; set; } = new();
     public List<FlowchartStorageItem> Flowcharts { get; set; } = new();
     public AppSettings? Settings { get; set; }
+
+    /// <summary>
+    /// 轻量笔记（纯 txt 文件）备份：键为相对 QuickNotes 根目录的路径，值为文本内容。
+    /// 旧版本备份没有这个字段，恢复时按"缺失即跳过"处理。
+    /// </summary>
+    public Dictionary<string, string>? QuickNotes { get; set; }
 }
 
 /// <summary>
@@ -25,6 +31,7 @@ public class BackupData
 public class BackupService
 {
     private readonly DatabaseService _db = DatabaseService.Instance;
+    private readonly QuickNoteService _quickNoteService = new();
 
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -43,7 +50,8 @@ public class BackupService
             Pomodoros = _db.Pomodoros.FindAll().ToList(),
             Backlogs = _db.Backlogs.FindAll().ToList(),
             Flowcharts = _db.Flowcharts.FindAll().ToList(),
-            Settings = _db.GetSettings()
+            Settings = _db.GetSettings(),
+            QuickNotes = _quickNoteService.ExportAllTexts()
         };
         return JsonSerializer.Serialize(data, _jsonOptions);
     }
@@ -78,6 +86,10 @@ public class BackupService
             foreach (var item in data.Flowcharts)
                 _db.Flowcharts.Insert(item);
 
+            // 轻量笔记是独立的纯文本文件，不参与"清空重建"：
+            // 只做合并导入，避免覆盖本机已有的笔记。
+            var quickNoteStats = _quickNoteService.ImportTexts(data.QuickNotes);
+
             if (data.Settings != null)
             {
                 data.Settings.Id = 1;
@@ -86,7 +98,19 @@ public class BackupService
             }
 
             var msg = $"恢复成功！待办 {data.Todos.Count} 条，笔记 {data.Notes.Count} 条，" +
-                      $"番茄钟记录 {data.Pomodoros.Count} 条，事项池 {data.Backlogs.Count} 条，流程图 {data.Flowcharts.Count} 条。建议重启应用以刷新所有页面。";
+                      $"番茄钟记录 {data.Pomodoros.Count} 条，事项池 {data.Backlogs.Count} 条，流程图 {data.Flowcharts.Count} 条。";
+
+            if (data.QuickNotes == null)
+            {
+                msg += "\n该备份不含轻量笔记（旧版本备份），已跳过。";
+            }
+            else
+            {
+                msg += $"\n轻量笔记：新增 {quickNoteStats.Added} 篇，跳过 {quickNoteStats.Skipped} 篇，" +
+                       $"冲突另存 {quickNoteStats.Conflict} 篇（本机原有文件未被删除）。";
+            }
+
+            msg += "\n建议重启应用以刷新所有页面。";
             return (true, msg);
         }
         catch (JsonException)

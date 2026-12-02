@@ -4,7 +4,9 @@ public enum SearchTargetType
 {
     Todo,
     Backlog,
-    Note
+    Note,
+    /// <summary>轻量笔记（磁盘上的纯 txt 文件）</summary>
+    QuickNote
 }
 
 public class SearchResultItem
@@ -22,4 +24,7 @@ public class SearchResultItem
     public DateTime? ScheduledDate { get; set; }
 
     public string MetaText { get; set; } = string.Empty;
+
+    /// <summary>轻量笔记对应的磁盘文件路径（仅 QuickNote 结果有值）</summary>
+    public string? FilePath { get; set; }
 }

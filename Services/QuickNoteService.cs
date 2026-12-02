@@ -118,11 +118,13 @@ public class QuickNoteService
     }
 
     /// <summary>安全地枚举指定后缀的文件，忽略无权限等异常</summary>
-    private static IEnumerable<string> SafeEnumerateFiles(string path, string pattern)
+    private static IEnumerable<string> SafeEnumerateFiles(string path, string pattern,
+        SearchOption option = SearchOption.TopDirectoryOnly)
     {
         try
         {
-            return Directory.GetFiles(path, pattern).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+            return Directory.GetFiles(path, pattern, option)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch
         {
@@ -245,11 +247,175 @@ public class QuickNoteService
             : File.Exists(node.FullPath);
     }
 
+    /// <summary>获取相对根目录的显示路径，便于在搜索结果里标明笔记所在位置</summary>
+    public string GetDisplayPath(string path)
+    {
+        try
+        {
+            var relative = Path.GetRelativePath(RootPath, path);
+            return relative.StartsWith("..", StringComparison.Ordinal) ? Path.GetFileName(path) : relative;
+        }
+        catch
+        {
+            return Path.GetFileName(path);
+        }
+    }
+
     /// <summary>获取文件所在的文件夹路径（用于资源管理器打开）</summary>
     public string GetContainingFolder(string path)
     {
         var dir = Path.GetDirectoryName(path);
         return string.IsNullOrEmpty(dir) ? RootPath : dir;
+    }
+
+    // ===== 备份 / 恢复 / 搜索支持 =====
+
+    /// <summary>
+    /// 导出全部笔记文本，键为相对根目录的路径（统一用 / 分隔，便于跨机器恢复）。
+    /// 包含 .children 子文档目录里的 txt，保持目录结构即可完整还原。
+    /// </summary>
+    public Dictionary<string, string> ExportAllTexts()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!Directory.Exists(RootPath))
+            return result;
+
+        foreach (var file in SafeEnumerateFiles(RootPath, "*.txt", SearchOption.AllDirectories))
+        {
+            try
+            {
+                var relative = Path.GetRelativePath(RootPath, file).Replace('\\', '/');
+                // 用 UTF8 读取可自动识别 BOM，写回时统一为无 BOM
+                result[relative] = File.ReadAllText(file, Encoding.UTF8);
+            }
+            catch
+            {
+                // 单个文件读失败不影响整体备份
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 合并导入备份中的笔记文本。绝不删除本机已有文件：
+    /// 同名且内容一致则跳过；内容不同则另存为"...(恢复冲突 时间).txt"，交给用户自行取舍。
+    /// 返回 (新增数, 跳过数, 冲突另存数)。
+    /// </summary>
+    public (int Added, int Skipped, int Conflict) ImportTexts(IDictionary<string, string>? texts)
+    {
+        if (texts == null || texts.Count == 0)
+            return (0, 0, 0);
+
+        var root = Path.GetFullPath(RootPath);
+        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var added = 0;
+        var skipped = 0;
+        var conflict = 0;
+
+        foreach (var pair in texts)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Key))
+                continue;
+
+            // 备份里的路径统一用 /，这里转换回本机分隔符
+            var relative = pair.Key.Replace('/', Path.DirectorySeparatorChar);
+            string full;
+            try
+            {
+                full = Path.GetFullPath(Path.Combine(root, relative));
+            }
+            catch
+            {
+                skipped++;
+                continue;
+            }
+
+            // 防目录穿越：必须仍在 QuickNotes 根目录内
+            if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                skipped++;
+                continue;
+            }
+
+            try
+            {
+                var dir = Path.GetDirectoryName(full);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                if (!File.Exists(full))
+                {
+                    WriteText(full, pair.Value ?? string.Empty);
+                    added++;
+                    continue;
+                }
+
+                var existing = ReadText(full);
+                if (string.Equals(existing, pair.Value ?? string.Empty, StringComparison.Ordinal))
+                {
+                    skipped++; // 内容一致，无需处理
+                    continue;
+                }
+
+                // 内容不同：保留本机文件，备份内容另存一份
+                var ext = Path.GetExtension(full);
+                var nameWithoutExt = Path.GetFileNameWithoutExtension(full);
+                var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                var conflictPath = Path.Combine(
+                    Path.GetDirectoryName(full)!,
+                    $"{nameWithoutExt}(恢复冲突 {stamp}){ext}");
+                WriteText(conflictPath, pair.Value ?? string.Empty);
+                conflict++;
+            }
+            catch
+            {
+                // 单个文件失败不影响其余笔记恢复
+                skipped++;
+            }
+        }
+
+        return (added, skipped, conflict);
+    }
+
+    /// <summary>
+    /// 在全部笔记中搜索关键词，返回命中文件路径与摘要片段。
+    /// 摘要取第一个命中位置前后各 40 个字符，并压平换行，便于在搜索结果里一行显示。
+    /// </summary>
+    public List<(string FilePath, string Title, string Excerpt)> Search(string keyword, int maxResults = 100)
+    {
+        var hits = new List<(string, string, string)>();
+        if (string.IsNullOrWhiteSpace(keyword) || !Directory.Exists(RootPath))
+            return hits;
+
+        foreach (var file in SafeEnumerateFiles(RootPath, "*.txt", SearchOption.AllDirectories))
+        {
+            if (hits.Count >= maxResults)
+                break;
+
+            try
+            {
+                var text = File.ReadAllText(file, Encoding.UTF8);
+                var index = text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
+                if (index < 0)
+                    continue;
+
+                var start = Math.Max(0, index - 40);
+                var length = Math.Min(text.Length - start, keyword.Length + 80);
+                var excerpt = text.Substring(start, length)
+                    .Replace("\r", " ")
+                    .Replace("\n", " ")
+                    .Trim();
+                if (start > 0) excerpt = "…" + excerpt;
+                if (start + length < text.Length) excerpt += "…";
+
+                hits.Add((file, Path.GetFileNameWithoutExtension(file), excerpt));
+            }
+            catch
+            {
+                // 单个文件读失败跳过
+            }
+        }
+        return hits;
     }
 
     /// <summary>把父路径规范化到根目录范围内，避免越界访问</summary>

@@ -5,11 +5,15 @@
 // ============================================================================
 
 using System.ComponentModel;
+using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Navigation;
 using System.Windows.Threading;
+using KiteTodo.Helpers;
 using KiteTodo.Models;
 using KiteTodo.Views;
 using KiteTodo.ViewModels;
@@ -49,6 +53,7 @@ public partial class QuickNotePage : Page
                 NavigationService.Navigating += OnNavigationServiceNavigating;
             }
             ExpandAllTreeItems();
+            ApplySearchNavigationRequest();
         };
 
         Unloaded += (_, _) =>
@@ -70,6 +75,79 @@ public partial class QuickNotePage : Page
 
         page._autoSaveTimer.Stop();
         page._vm.SaveAllDirtyTabs();
+    }
+
+    /// <summary>
+    /// 处理从全局搜索跳转过来的请求：打开对应 txt，并选中关键词所在位置。
+    /// 请求放在 Loaded 阶段消费，和 NotebookPage 的搜索跳转保持一致。
+    /// </summary>
+    private void ApplySearchNavigationRequest()
+    {
+        var path = SearchNavigationRequest.PendingQuickNotePath;
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        var keyword = SearchNavigationRequest.PendingQuickNoteKeyword;
+        SearchNavigationRequest.ClearQuickNote();
+
+        if (!File.Exists(path))
+        {
+            _vm.StatusText = "搜索结果对应的笔记已不存在";
+            return;
+        }
+
+        // 页面可能被缓存过，先同步一次磁盘，确保能找到节点
+        _vm.RefreshTree();
+        var node = _vm.FindNode(path);
+        if (node == null)
+        {
+            _vm.StatusText = "未能在目录树中找到该笔记";
+            return;
+        }
+
+        _vm.SelectedNode = node;
+        _vm.OpenNode(node);
+        ExpandAllTreeItems();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+            Dispatcher.BeginInvoke(() => HighlightKeyword(keyword!), DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>在编辑器中选中关键词并滚动到对应行</summary>
+    private void HighlightKeyword(string keyword)
+    {
+        var tab = _vm.ActiveTab;
+        if (tab == null)
+            return;
+
+        var index = tab.Content.IndexOf(keyword, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+            return;
+
+        var editor = FindDescendant<TextBox>(NoteTabs);
+        if (editor == null)
+            return;
+
+        editor.Focus();
+        editor.Select(index, keyword.Length);
+        var line = tab.Content.Take(index).Count(c => c == '\n');
+        editor.ScrollToLine(line);
+    }
+
+    /// <summary>在可视树中查找指定类型的第一个后代控件</summary>
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match)
+            return match;
+
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var found = FindDescendant<T>(VisualTreeHelper.GetChild(root, i));
+            if (found != null)
+                return found;
+        }
+        return null;
     }
 
     // ===== 自动保存 =====

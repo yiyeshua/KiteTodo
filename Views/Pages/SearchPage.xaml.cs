@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -78,6 +79,17 @@ public partial class SearchPage : Page
             case SearchTargetType.Note:
                 SearchNavigationRequest.PendingNoteId = result.Id;
                 mainWindow.NavigateTo(typeof(NotebookPage));
+                break;
+            case SearchTargetType.QuickNote:
+                if (string.IsNullOrWhiteSpace(result.FilePath) || !File.Exists(result.FilePath))
+                {
+                    MessageBox.Show("这篇轻量笔记已被删除或移动。", "搜索",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                SearchNavigationRequest.PendingQuickNotePath = result.FilePath;
+                SearchNavigationRequest.PendingQuickNoteKeyword = SearchBox.Text?.Trim();
+                mainWindow.NavigateTo(typeof(QuickNotePage));
                 break;
         }
     }
