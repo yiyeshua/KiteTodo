@@ -21,7 +21,7 @@ echo.
 echo [1/4] Stopping running processes...
 taskkill /IM KiteTodo.exe /F >nul 2>&1
 taskkill /IM KiteTodo-Release.exe /F >nul 2>&1
-timeout /t 2 /nobreak >nul
+powershell -NoProfile -Command "Start-Sleep -Seconds 2" >nul
 
 echo [2/4] Cleaning old Release output...
 if exist "%ROOT%bin\Release" rd /s /q "%ROOT%bin\Release" 2>nul
@@ -57,13 +57,19 @@ if not exist "%BUILD_PUBLISH_DIR%\KiteTodo.exe" (
     exit /b 1
 )
 
-echo [4/4] Copying single-file executable...
+echo [4/4] Copying single-file executable and optional runtime pack...
 copy /y "%BUILD_PUBLISH_DIR%\KiteTodo.exe" "%BUILD_OUTPUT_EXE%" >nul
+if exist "%BUILD_PUBLISH_DIR%\libvlc-win-x64.zip" (
+    copy /y "%BUILD_PUBLISH_DIR%\libvlc-win-x64.zip" "%ROOT%libvlc-win-x64.zip" >nul
+    echo Runtime pack : %ROOT%libvlc-win-x64.zip
+) else (
+    echo [WARN] libvlc-win-x64.zip not found; network radio will be unavailable.
+)
 
 echo.
 echo Single-file build finished.
 echo Output EXE : %BUILD_OUTPUT_EXE%
-echo Network radio runtime will self-extract on first use.
+echo Optional   : libvlc-win-x64.zip ^(network radio only, can be deleted^)
 echo.
 
 if "%SHOULD_LAUNCH%"=="1" (

@@ -21,6 +21,7 @@ public partial class NoiseAndRadioToolView : UserControl, IDisposable
 {
     private const int PageSize = 10;
     private const string EmbeddedLibVlcArchiveName = "KiteTodo.libvlc-win-x64.zip";
+    private const string ExternalLibVlcArchiveName = "libvlc-win-x64.zip";
     private const string RuntimeCacheProductFolderName = "KiteTodo";
     private static NoiseAndRadioToolView? _sharedInstance;
     private static bool _libVlcInitialized;
@@ -189,17 +190,19 @@ public partial class NoiseAndRadioToolView : UserControl, IDisposable
         string? runtimeDirectory;
         try
         {
+            // 查找优先级：exe 旁的散装目录 → 已解压过的缓存 → exe 旁的外置 zip → 旧版程序内嵌的资源
             runtimeDirectory = ResolveLibVlcRuntimeDirectory();
+            runtimeDirectory ??= TryExtractExternalLibVlcRuntime();
             runtimeDirectory ??= TryExtractEmbeddedLibVlcRuntime();
         }
         catch (Exception ex)
         {
             var cacheRoot = GetLibVlcRuntimeCacheRoot();
-            throw new InvalidOperationException($"网络电台运行库初始化失败。程序会尝试将内置 VLC 运行库释放到 {cacheRoot}，但当前未成功。请检查该目录写入权限，或改用安装版。", ex);
+            throw new InvalidOperationException($"网络电台运行库初始化失败。请确认 {ExternalLibVlcArchiveName} 与程序在同一目录，且 {cacheRoot} 可写；也可以改用安装版。", ex);
         }
 
         if (runtimeDirectory == null)
-            throw new DirectoryNotFoundException("未找到 VLC 播放内核目录，且内置运行库也未能释放。请重新发布程序，或改用安装版。")
+            throw new DirectoryNotFoundException($"未找到 VLC 播放内核。请把随程序附带的 {ExternalLibVlcArchiveName} 放在程序同目录（或手动放置 libvlc\\win-x64 目录）后重试；该文件只影响网络电台，不影响其它功能。")
             {
                 Data = { ["LibVlcRuntime"] = "libvlc\\win-x64" }
             };
@@ -253,6 +256,76 @@ public partial class NoiseAndRadioToolView : UserControl, IDisposable
         return null;
     }
 
+    /// <summary>
+    /// 从程序同目录的外置压缩包释放 VLC 运行库到用户缓存目录。
+    /// 压缩包是可选的：不使用网络电台时可以直接删掉，主程序体积因此减少约 45MB。
+    /// </summary>
+    private static string? TryExtractExternalLibVlcRuntime()
+    {
+        if (!Environment.Is64BitProcess)
+            return null;
+
+        var archive = FindExternalLibVlcArchive();
+        if (archive == null)
+            return null;
+
+        var cacheRoot = GetLibVlcRuntimeCacheRoot();
+        var extractionDirectory = Path.Combine(cacheRoot, GetCurrentRuntimeCacheVersionFolderName());
+
+        if (IsLibVlcRuntimeDirectory(extractionDirectory))
+        {
+            CleanupOldRuntimeCaches(cacheRoot, extractionDirectory);
+            return extractionDirectory;
+        }
+
+        if (Directory.Exists(extractionDirectory))
+        {
+            try
+            {
+                Directory.Delete(extractionDirectory, recursive: true);
+            }
+            catch
+            {
+            }
+        }
+
+        Directory.CreateDirectory(extractionDirectory);
+
+        try
+        {
+            ZipFile.ExtractToDirectory(archive, extractionDirectory, overwriteFiles: true);
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (!IsLibVlcRuntimeDirectory(extractionDirectory))
+            return null;
+
+        CleanupOldRuntimeCaches(cacheRoot, extractionDirectory);
+        return extractionDirectory;
+    }
+
+    /// <summary>在程序目录、当前目录及其父目录中查找外置运行库压缩包</summary>
+    private static string? FindExternalLibVlcArchive()
+    {
+        var baseDirectory = AppContext.BaseDirectory;
+        var currentDirectory = Environment.CurrentDirectory;
+        var candidates = new[]
+        {
+            Path.Combine(baseDirectory, ExternalLibVlcArchiveName),
+            Path.Combine(currentDirectory, ExternalLibVlcArchiveName),
+            Path.Combine(Directory.GetParent(baseDirectory)?.FullName ?? string.Empty, ExternalLibVlcArchiveName),
+            Path.Combine(Directory.GetParent(currentDirectory)?.FullName ?? string.Empty, ExternalLibVlcArchiveName)
+        };
+
+        return candidates
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>兼容旧版单文件包：旧包把运行库作为嵌入资源打进了主 DLL</summary>
     private static string? TryExtractEmbeddedLibVlcRuntime()
     {
         if (!Environment.Is64BitProcess)

@@ -118,8 +118,8 @@ publish.bat
 脚本会自动：
 1. 结束已运行的 KiteTodo 进程
 2. 清理旧的编译产物
-3. 发布为自包含单文件（含压缩，约 77MB）
-4. 将产物复制到项目根目录为 `KiteTodo-Release.exe`
+3. 发布为自包含单文件（含压缩，约 79MB）
+4. 将产物复制到项目根目录为 `KiteTodo-Release.exe`，同时复制可选的 `libvlc-win-x64.zip`（约 44MB，仅网络电台需要）
 5. 如果检测到 Inno Setup，则额外生成安装包到 `installer-output/`
 
 ---
@@ -480,7 +480,7 @@ private void Save()
 publish.bat
 ```
 
-脚本会优先生成单文件发布产物 `KiteTodo-Release.exe`。若系统已安装 Inno Setup，还会继续编译安装包到 `installer-output/`。
+脚本会生成单文件发布产物 `KiteTodo-Release.exe`，以及 exe 同目录的可选文件 `libvlc-win-x64.zip`（VLC 原生运行库，只供网络电台使用）。若系统已安装 Inno Setup，还会继续编译安装包到 `installer-output/`。分发时若不需要网络电台，可以只带 exe。
 
 ### 手动打包
 
@@ -501,13 +501,13 @@ dotnet publish KiteTodo.csproj -c Release -r win-x64 --self-contained true ^
 | `-r win-x64` | 目标平台为 Windows 64 位 |
 | `--self-contained true` | 自包含模式，打包 .NET 运行时 |
 | `PublishSingleFile` | 打包为单个 exe 文件 |
-| `EnableCompressionInSingleFile` | 压缩单文件（~77MB，否则~185MB） |
+| `EnableCompressionInSingleFile` | 压缩单文件（当前约 79MB；不压缩会明显增大） |
 | `DebugType=none` | 不生成调试符号文件（.pdb） |
 
 **注意**：WPF 项目不支持 `PublishTrimmed=true`（IL 裁剪），会报错 NETSDK1168。
 
 **补充说明**：
-- 网络电台使用 LibVLC 播放，发布时会把 Windows x64 原生运行时打包进资源，并在首次运行时自动解压到 `%LOCALAPPDATA%\KiteTodo\RuntimeCache\libvlc\...`
+- 网络电台使用 LibVLC 播放。VLC 原生运行时**不再嵌入 exe**，而是作为可选文件 `libvlc-win-x64.zip` 放在 exe 同目录；首次使用网络电台时自动解压到 `%LOCALAPPDATA%\KiteTodo\RuntimeCache\libvlc\win-x64\vlc-1.0.0.0`。不使用网络电台时可直接删掉该 zip，其它功能不受影响。
 - 如果本机安装了 Inno Setup 6，`publish.bat` 会自动调用 `installer/KiteTodo.iss` 生成安装程序
 
 ---
@@ -713,15 +713,15 @@ A: 不会。待办、设置等数据会正常持久化到 LiteDB；记事本如�
 
 **Q: 发布后网络电台为什么也能直接播放？**
 
-A: 发布包内已经包含 LibVLC 运行时资源。程序首次使用网络电台时会自动解压到本地缓存目录，然后直接调用本地运行时播放流媒体。
+A: exe 同目录带有可选的 `libvlc-win-x64.zip`（约 44MB）。程序首次使用网络电台时会把它解压到 `%LOCALAPPDATA%\KiteTodo\RuntimeCache\libvlc\win-x64\vlc-1.0.0.0`，之后直接调用本地运行时播放流媒体。如果只拷贝 exe 而不带这个 zip，网络电台会提示找不到运行库，其它功能不受影响。
 
 **Q: `publish.bat` 除了生成 exe，还会生成什么？**
 
-A: 如果机器上能找到 Inno Setup 6 编译器，脚本会继续生成安装包，输出到 `installer-output/`；如果找不到，就只保留单文件发布结果和安装脚本。
+A: 除了 `KiteTodo-Release.exe`，还会在根目录生成 `libvlc-win-x64.zip`（网络电台运行库，可选）。如果机器上能找到 Inno Setup 6 编译器，脚本还会继续生成安装包，输出到 `installer-output/`；如果找不到，就只保留单文件发布结果和外置运行库包。
 
-**Q: 为什么打包后的 exe 有 77MB 这么大？**
+**Q: 为什么打包后的 exe 有 79MB 这么大？**
 
-A: 因为使用了自包含模式，exe 中包含了完整的 .NET 8 运行时。WPF 项目不支持 IL 裁剪，所以这是目前能做到的最小体积（启用了压缩）。如果目标电脑已安装 .NET 8 Desktop Runtime，可以使用框架依赖模式打包（约 10-20MB）。
+A: 因为使用了自包含模式，exe 中包含完整的 .NET 8 + WPF 运行时（约 60MB），且 WPF 项目不支持 `PublishTrimmed`（IL 裁剪）。VLC 运行库已经拆到 exe 旁边可选 zip 里，不再占用 exe 体积——此前把它嵌进主 DLL 时 exe 高达 129MB。如果目标电脑已安装 .NET 8 Desktop Runtime，可改用框架依赖模式打包（约 10-20MB）。
 
 **Q: 编译时报错 `CSC : error CS2012` 文件被占用**
 

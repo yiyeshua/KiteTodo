@@ -35,35 +35,40 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="$(EmbeddedLibVlcArchive)" LogicalName="KiteTodo.libvlc-win-x64.zip" />
+    <!-- 网络电台运行库改为外置压缩包：不再嵌入主 DLL，避免单文件 exe 平白增加 46MB（zip 已压缩，二次压缩无效） -->
+    <Content Include="$(EmbeddedLibVlcArchive)">
+      <Link>libvlc-win-x64.zip</Link>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
     <Content Include="$(VideoLanLibVlcWindowsPackagePath)\build\x64\libvlc.dll">
       <Link>libvlc\win-x64\libvlc.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
     <Content Include="$(VideoLanLibVlcWindowsPackagePath)\build\x64\libvlccore.dll">
       <Link>libvlc\win-x64\libvlccore.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
     <Content Include="$(VideoLanLibVlcWindowsPackagePath)\build\x64\plugins\**\*">
       <Link>libvlc\win-x64\plugins\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
     <Content Include="$(VideoLanLibVlcWindowsPackagePath)\build\x64\hrtfs\**\*">
       <Link>libvlc\win-x64\hrtfs\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
     <Content Include="$(VideoLanLibVlcWindowsPackagePath)\build\x64\lua\**\*">
       <Link>libvlc\win-x64\lua\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </Content>
   </ItemGroup>
