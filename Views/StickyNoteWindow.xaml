@@ -1,0 +1,93 @@
+<Window x:Class="KiteTodo.Views.StickyNoteWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="桌面便笺"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        ResizeMode="CanResizeWithGrip"
+        MinWidth="260" MinHeight="220"
+        Width="320" Height="360">
+
+    <Window.Resources>
+        <!-- 标题栏/底栏的轻量文字按钮。刻意不用自定义 Template，避免无边框窗口下的命中测试问题 -->
+        <Style x:Key="TinyButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="#3A3320"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="MinWidth" Value="26"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
+
+    <!-- 便笺固定用「纸条黄」，不跟随深浅主题：它是一张贴在桌面的纸，不是应用页面。
+         外留 6px 给阴影，AllowsTransparency 下必须自己画边框和圆角。 -->
+    <Border x:Name="RootBorder" Margin="6" CornerRadius="8"
+            Background="#FFF8D6" BorderBrush="#E3CE86" BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.28" Color="Black"/>
+        </Border.Effect>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="32"/>  <!-- 标题栏（拖动区） -->
+                <RowDefinition Height="*"/>   <!-- 随手记文本，随窗口拉伸 -->
+                <RowDefinition Height="34"/>  <!-- 底部工具栏 -->
+                <RowDefinition Height="14"/>  <!-- 缩放手柄 -->
+            </Grid.RowDefinitions>
+
+            <!-- ===== 标题栏 ===== -->
+            <Border Grid.Row="0" x:Name="TitleBar" CornerRadius="7,7,0,0"
+                    Background="#F7E9B0" MouseLeftButtonDown="OnTitleBarMouseDown">
+                <Grid Margin="10,0,4,0">
+                    <TextBlock Text="便笺" FontWeight="SemiBold" FontSize="13"
+                               Foreground="#2B2B2B" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="TopmostButton" Content="置顶" Style="{StaticResource TinyButton}"
+                                Click="OnToggleTopmost" ToolTip="切换始终置顶"/>
+                        <Button Content="主窗" Style="{StaticResource TinyButton}"
+                                Click="OnOpenMainWindow" ToolTip="打开主窗口"/>
+                        <Button Content="×" Style="{StaticResource TinyButton}"
+                                Click="OnHide" ToolTip="收起便笺（托盘菜单里可再打开）"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===== 随手记文本：整个窗口就是一块可编辑文本 ===== -->
+            <TextBox Grid.Row="1" x:Name="NoteTextBox" Margin="4,2,4,0"
+                     AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" BorderThickness="0"
+                     Background="Transparent" Padding="6,4" FontSize="14"
+                     Foreground="#2B2B2B" CaretBrush="#2B2B2B"
+                     TextChanged="OnNoteTextChanged" KeyDown="OnNoteKeyDown"
+                     ToolTip="随手记：一行一件事；点「转待办」把没做完的事加进今日待办"/>
+
+            <!-- ===== 底部工具栏 ===== -->
+            <Border Grid.Row="2" Background="#FBF1C7" CornerRadius="0,0,0,0"
+                    BorderBrush="#E3CE86" BorderThickness="0,1,0,0">
+                <Grid Margin="8,0,6,0">
+                    <TextBlock x:Name="SaveHint" Text="自动保存" FontSize="10"
+                               Opacity="0.6" VerticalAlignment="Center"
+                               Foreground="#2B2B2B"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="转待办" Style="{StaticResource TinyButton}" Padding="8,0"
+                                Click="OnConvertText"
+                                ToolTip="把便笺内容按行加入今日待办（已转过的行会移除）；也可先选中几行再点"/>
+                        <Button Content="清空" Style="{StaticResource TinyButton}" Padding="8,0"
+                                Click="OnClearText" ToolTip="清空便笺文本"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <ResizeGrip Grid.Row="3" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,8,2" Cursor="SizeNWSE"/>
+        </Grid>
+    </Border>
+</Window>

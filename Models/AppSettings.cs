@@ -63,4 +63,24 @@ public class AppSettings
     public double MiniWindowHeight { get; set; } = 280;
     public double MainWindowWidth { get; set; } = 1000;
     public double MainWindowHeight { get; set; } = 680;
+
+    // ===== 桌面便签 =====
+    /// <summary>是否显示桌面便签（启动时按上次状态恢复，默认开启）</summary>
+    public bool ShowStickyNote { get; set; } = true;
+
+    /// <summary>便签窗口位置，-1 表示尚未保存过（首次启动贴右下角）</summary>
+    public double StickyNoteX { get; set; } = -1;
+    public double StickyNoteY { get; set; } = -1;
+
+    /// <summary>便签窗口尺寸</summary>
+    public double StickyNoteWidth { get; set; } = 300;
+    public double StickyNoteHeight { get; set; } = 430;
+
+    /// <summary>便签是否始终置顶</summary>
+    public bool StickyNoteTopmost { get; set; } = true;
+
+    // 以下两个字段是「便签内嵌待办列表」旧版遗留，现已不再使用；
+    // 保留字段只是为了避免旧 LiteDB 记录反序列化时出现字段差异。
+    public bool StickyNoteShowOverdue { get; set; } = true;
+    public bool StickyNoteShowCompleted { get; set; }
 }

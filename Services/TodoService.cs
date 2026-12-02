@@ -1,8 +1,12 @@
 // ============================================================================
 // TodoService.cs - 待办事项业务服务
 // 封装所有待办事项的 CRUD 操作，ViewModel 通过此服务与数据库交互
+//
+// 所有写操作统一广播 TodoChangeNotifier.Changed：
+// 便笺转待办、轻量笔记转待办等页面外写入后，主窗口首页能即时刷新列表。
 // ============================================================================
 
+using KiteTodo.Helpers;
 using KiteTodo.Models;
 
 namespace KiteTodo.Services;
@@ -100,6 +104,7 @@ public class TodoService
         item.CreatedAt = DateTime.Now;
         _db.Todos.Insert(item);
         ReminderService.Instance.ClearNotified(item.Id);
+        TodoChangeNotifier.Notify();
         return item;
     }
 
@@ -108,6 +113,7 @@ public class TodoService
     {
         _db.Todos.Update(item);
         ReminderService.Instance.ClearNotified(item.Id);
+        TodoChangeNotifier.Notify();
     }
 
     public TodoItem? EnsureNextRecurringTodo(TodoItem item)
@@ -231,6 +237,7 @@ public class TodoService
     public void Delete(int id)
     {
         _db.Todos.Delete(id);
+        TodoChangeNotifier.Notify();
     }
 
     /// <summary>
@@ -245,6 +252,7 @@ public class TodoService
 
         item.CompletedAt = item.IsCompleted ? null : DateTime.Now;
         _db.Todos.Update(item);
+        TodoChangeNotifier.Notify();
     }
 
     /// <summary>批量标记为已完成（用于一键完成功能）</summary>
@@ -259,6 +267,7 @@ public class TodoService
                 _db.Todos.Update(item);
             }
         }
+        TodoChangeNotifier.Notify();
     }
 
     /// <summary>

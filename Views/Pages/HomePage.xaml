@@ -268,6 +268,7 @@
                                 </MenuItem>
                                 <MenuItem Header="转入事项池" Click="OnMoveToBacklog"/>
                                 <MenuItem Header="开始专注" Click="OnStartFocus"/>
+                                <MenuItem Header="显示为便笺" Click="OnShowTodoInStickyNote"/>
                                 <Separator/>
                                 <MenuItem Header="标记待验证" Click="OnToggleVerification"/>
                             </ContextMenu>

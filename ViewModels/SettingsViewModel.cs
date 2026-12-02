@@ -53,6 +53,13 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string _newTagText = string.Empty;
 
+    // ===== 桌面便签设置 =====
+    [ObservableProperty]
+    private bool _showStickyNote;
+
+    [ObservableProperty]
+    private bool _stickyNoteTopmost;
+
     /// <summary>可选提示音列表</summary>
     public List<string> AvailableSounds { get; } = new() { "Default", "Chime", "Bell", "Ding" };
 
@@ -85,6 +92,9 @@ public partial class SettingsViewModel : ObservableObject
         ShowFocusStartDialog = s.ShowFocusStartDialog;
         EnableCompletionSound = s.EnableCompletionSound;
         CompletionSoundName = s.CompletionSoundName;
+
+        ShowStickyNote = s.ShowStickyNote;
+        StickyNoteTopmost = s.StickyNoteTopmost;
 
         CustomTags.Clear();
         // 加载默认标签 + 自定义标签
@@ -122,9 +132,17 @@ public partial class SettingsViewModel : ObservableObject
         s.EnableCompletionSound = EnableCompletionSound;
         s.CompletionSoundName = CompletionSoundName;
         s.CustomTags = CustomTags.Where(t => !_defaultTags.Contains(t)).ToList();
+
+        s.ShowStickyNote = ShowStickyNote;
+        s.StickyNoteTopmost = StickyNoteTopmost;
         _db.SaveSettings(s);
 
         UpdateStartupRegistration();
+
+        // 便签窗口的显示/隐藏/置顶即时生效，不用重启
+        if (Application.Current is App app)
+            app.ApplyStickyNoteSettings();
+
         StatusMessage = "设置已保存！";
     }
 

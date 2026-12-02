@@ -6,7 +6,8 @@
 // 2. 系统托盘图标和右键菜单
 // 3. 主窗口的显示/隐藏（关闭窗口时最小化到托盘而非退出）
 // 4. 深色/浅色主题切换（动态替换资源字典 + 强制刷新窗口背景）
-// 5. 应用退出清理
+// 5. 浮标窗口与桌面便签窗口的生命周期管理
+// 6. 应用退出清理
 // ============================================================================
 
 using System.Drawing;
@@ -39,37 +40,85 @@ public partial class App : Application
 
     private TrayIconWithContextMenu? _trayIcon;
     private FloatingEntryWindow? _floatingEntryWindow;
+    private StickyNoteWindow? _stickyNoteWindow;
     private MainWindow? _mainWindow;
+
+    /// <summary>
+    /// 应用是否正在退出。桌面便签窗口靠这个标志区分「用户主动关掉便签」和
+    /// 「退出应用时被动关闭窗口」，避免退出后把 ShowStickyNote 误写成 false。
+    /// </summary>
+    public static bool IsAppShuttingDown { get; private set; }
 
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
+        // 启动崩溃诊断：WPF 未处理异常有时静默退出、不写系统事件日志，
+        // 这里落一份本地日志，便于定位「双击后窗口一闪就没」的问题。
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            LogStartupError(args.ExceptionObject as Exception);
+        DispatcherUnhandledException += (_, args) => LogStartupError(args.Exception);
 
-        // Initialize database
-        _ = DatabaseService.Instance;
-
-        // Apply saved theme
-        var settings = DatabaseService.Instance.GetSettings();
-        ApplyTheme(settings.ThemeMode);
-
-        // Start reminder service
-        ReminderService.Instance.Start();
-        ReminderService.Instance.ReminderBatchFired += OnReminderBatchFired;
-
-        // Setup tray icon
-        SetupTrayIcon();
-
-        // 监听番茄钟状态变化，推送给浮标
-        PomodoroViewModel.Instance.PropertyChanged += OnPomodoroPropertyChanged;
-
-        // 番茄钟计时完成时触发桌面提醒
-        PomodoroViewModel.Instance.TimerCompleted += OnPomodoroTimerCompleted;
-
-        // 恢复浮标显示状态
-        if (settings.ShowMiniWindow)
+        try
         {
-            ShowFloatingEntry();
+            base.OnStartup(e);
+
+            // Initialize database
+            _ = DatabaseService.Instance;
+
+            // Apply saved theme
+            var settings = DatabaseService.Instance.GetSettings();
+            ApplyTheme(settings.ThemeMode);
+
+            // Start reminder service
+            ReminderService.Instance.Start();
+            ReminderService.Instance.ReminderBatchFired += OnReminderBatchFired;
+
+            // Setup tray icon
+            SetupTrayIcon();
+
+            // 监听番茄钟状态变化，推送给浮标
+            PomodoroViewModel.Instance.PropertyChanged += OnPomodoroPropertyChanged;
+
+            // 番茄钟计时完成时触发桌面提醒
+            PomodoroViewModel.Instance.TimerCompleted += OnPomodoroTimerCompleted;
+
+            // 恢复浮标显示状态
+            if (settings.ShowMiniWindow)
+            {
+                ShowFloatingEntry();
+            }
+
+            // 恢复桌面便签显示状态
+            if (settings.ShowStickyNote)
+            {
+                ShowStickyNote();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogStartupError(ex);
+            throw;
+        }
+    }
+
+    private static void LogStartupError(Exception? ex)
+    {
+        if (ex == null)
+            return;
+
+        try
+        {
+            var dir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "KiteTodo");
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.AppendAllText(
+                System.IO.Path.Combine(dir, "startup-error.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n\n");
+        }
+        catch
+        {
+            // 日志写失败不能影响主流程
         }
     }
 
@@ -93,6 +142,8 @@ public partial class App : Application
                     Dispatcher.BeginInvoke(new Action(() => _ = PlayNextRandomRadioFromTrayAsync()))),
                 new PopupMenuItem("显示/隐藏浮标", (_, _) =>
                     Dispatcher.BeginInvoke(ToggleFloatingEntry)),
+                new PopupMenuItem("显示/隐藏便笺", (_, _) =>
+                    Dispatcher.BeginInvoke(ToggleStickyNote)),
                 new PopupMenuSeparator(),
                 new PopupMenuItem("退出", (_, _) =>
                     Dispatcher.BeginInvoke(new Action(ExitApp)))
@@ -316,6 +367,86 @@ public partial class App : Application
         DatabaseService.Instance.SaveSettings(settings);
     }
 
+    // ===== 桌面便签窗口管理 =====
+
+    /// <summary>显示便签窗口（已存在则直接激活）</summary>
+    public void ShowStickyNote()
+    {
+        if (_stickyNoteWindow != null)
+        {
+            _stickyNoteWindow.Show();
+            _stickyNoteWindow.Activate();
+            return;
+        }
+
+        var settings = DatabaseService.Instance.GetSettings();
+        _stickyNoteWindow = new StickyNoteWindow(
+            openMainWindow: ShowMainWindow,
+            hideStickyNote: HideStickyNote,
+            saveBounds: SaveStickyNoteBounds,
+            settings: settings);
+
+        _stickyNoteWindow.Closed += (_, _) => _stickyNoteWindow = null;
+        _stickyNoteWindow.Show();
+        _stickyNoteWindow.Activate();
+
+        settings.ShowStickyNote = true;
+        DatabaseService.Instance.SaveSettings(settings);
+    }
+
+    /// <summary>隐藏便签窗口，并记住「下次启动不自动显示」</summary>
+    public void HideStickyNote()
+    {
+        var win = _stickyNoteWindow;
+        StickyNoteWindow.FlushPendingChanges();
+        _stickyNoteWindow = null;
+        win?.Close();
+
+        var settings = DatabaseService.Instance.GetSettings();
+        settings.ShowStickyNote = false;
+        DatabaseService.Instance.SaveSettings(settings);
+    }
+
+    public void ToggleStickyNote()
+    {
+        if (_stickyNoteWindow != null)
+            HideStickyNote();
+        else
+            ShowStickyNote();
+    }
+
+    /// <summary>
+    /// 主窗口右键「显示为便笺」：把选中的单条待办贴进桌面便笺。
+    /// 这是手动、单条、单向的操作，便笺不会反向同步整个待办列表。
+    /// </summary>
+    public void ShowTodoInStickyNote(string title)
+    {
+        ShowStickyNote();
+        _stickyNoteWindow?.AppendTodoToNote(title);
+    }
+
+    /// <summary>设置页保存后调用：开关、置顶即时生效</summary>
+    public void ApplyStickyNoteSettings()
+    {
+        var settings = DatabaseService.Instance.GetSettings();
+        if (settings.ShowStickyNote && _stickyNoteWindow == null)
+            ShowStickyNote();
+        else if (!settings.ShowStickyNote && _stickyNoteWindow != null)
+            HideStickyNote();
+        else
+            _stickyNoteWindow?.ApplySettings();
+    }
+
+    private void SaveStickyNoteBounds(double left, double top, double width, double height)
+    {
+        var settings = DatabaseService.Instance.GetSettings();
+        settings.StickyNoteX = left;
+        settings.StickyNoteY = top;
+        settings.StickyNoteWidth = width;
+        settings.StickyNoteHeight = height;
+        DatabaseService.Instance.SaveSettings(settings);
+    }
+
     public void ApplyTheme(string theme)
     {
         var isDark = theme == "Dark";
@@ -385,8 +516,11 @@ public partial class App : Application
 
         // 轻量笔记是自动保存，退出前强制把未到期的改动写回磁盘
         QuickNotePage.FlushPendingChangesForActivePage();
+        // 桌面便签随手记同样是防抖自动保存，退出前 flush
+        StickyNoteWindow.FlushPendingChanges();
 
         ReminderService.Instance.Stop();
+        IsAppShuttingDown = true;
         _trayIcon?.Dispose();
         _trayIcon = null;
         Shutdown();
@@ -394,8 +528,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        // 兜底：无论从哪种途径退出，都把轻量笔记的改动写回磁盘
+        IsAppShuttingDown = true;
+        // 兜底：无论从哪种途径退出，都把未保存的内容写回磁盘
         QuickNotePage.FlushPendingChangesForActivePage();
+        StickyNoteWindow.FlushPendingChanges();
         ReminderService.Instance.Stop();
         _trayIcon?.Dispose();
         base.OnExit(e);

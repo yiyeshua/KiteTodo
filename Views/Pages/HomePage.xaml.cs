@@ -30,15 +30,30 @@ public partial class HomePage : Page
         InitializeComponent();
         DataContext = _vm;
         InitEditReminderCombos();
-        Loaded += (_, _) =>
-        {
-            // 页面被导航缓存复用时构造函数不会再跑，这里重载一次数据库，
-            // 保证从「轻量笔记」转过来的待办能立刻出现在列表里。
-            _vm.LoadTodos();
-            ApplySearchNavigationRequest();
-            SyncViewSelector();
-        };
+        Loaded += OnPageLoaded;
+        Unloaded += OnPageUnloaded;
     }
+
+    private void OnPageLoaded(object sender, RoutedEventArgs e)
+    {
+        // 页面被导航缓存复用时构造函数不会再跑，这里重载一次数据库，
+        // 保证从「轻量笔记」/「桌面便签」转过来的待办能立刻出现在列表里。
+        _vm.LoadTodos();
+        ApplySearchNavigationRequest();
+        SyncViewSelector();
+
+        // 先退再订阅，避免页面多次 Loaded 造成重复订阅
+        TodoChangeNotifier.Changed -= OnTodoDataChanged;
+        TodoChangeNotifier.Changed += OnTodoDataChanged;
+    }
+
+    private void OnPageUnloaded(object sender, RoutedEventArgs e)
+    {
+        TodoChangeNotifier.Changed -= OnTodoDataChanged;
+    }
+
+    /// <summary>便笺转待办或页面外任何地方改了待办，首页即时刷新列表</summary>
+    private void OnTodoDataChanged() => _vm.LoadTodos();
 
     private void InitEditReminderCombos()
     {
@@ -492,6 +507,21 @@ public partial class HomePage : Page
             && el.DataContext is TodoItem item)
         {
             _vm.ToggleVerificationCommand.Execute(item);
+        }
+    }
+
+    /// <summary>
+    /// 右键「显示为便笺」：把这一条待办的标题贴到桌面便笺上。
+    /// 只是手动贴一条文本，不改动待办本身，便笺也不会反向同步整个待办列表。
+    /// </summary>
+    private void OnShowTodoInStickyNote(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem mi && mi.Parent is ContextMenu cm
+            && cm.PlacementTarget is FrameworkElement el
+            && el.DataContext is TodoItem item
+            && Application.Current is App app)
+        {
+            app.ShowTodoInStickyNote(item.Title);
         }
     }
 

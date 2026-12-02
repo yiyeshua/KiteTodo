@@ -22,6 +22,12 @@ public class BackupData
     /// 旧版本备份没有这个字段，恢复时按"缺失即跳过"处理。
     /// </summary>
     public Dictionary<string, string>? QuickNotes { get; set; }
+
+    /// <summary>
+    /// 桌面便签的随手记文本。旧版本备份为 null，恢复时跳过。
+    /// 恢复采用追加合并，绝不覆盖本机正在写的内容。
+    /// </summary>
+    public string? StickyNoteText { get; set; }
 }
 
 /// <summary>
@@ -32,6 +38,7 @@ public class BackupService
 {
     private readonly DatabaseService _db = DatabaseService.Instance;
     private readonly QuickNoteService _quickNoteService = new();
+    private readonly StickyNoteService _stickyNoteService = new();
 
     private static readonly JsonSerializerOptions _jsonOptions = new()
     {
@@ -51,7 +58,8 @@ public class BackupService
             Backlogs = _db.Backlogs.FindAll().ToList(),
             Flowcharts = _db.Flowcharts.FindAll().ToList(),
             Settings = _db.GetSettings(),
-            QuickNotes = _quickNoteService.ExportAllTexts()
+            QuickNotes = _quickNoteService.ExportAllTexts(),
+            StickyNoteText = _stickyNoteService.ReadText()
         };
         return JsonSerializer.Serialize(data, _jsonOptions);
     }
@@ -90,6 +98,25 @@ public class BackupService
             // 只做合并导入，避免覆盖本机已有的笔记。
             var quickNoteStats = _quickNoteService.ImportTexts(data.QuickNotes);
 
+            // 桌面便签随手记同样是独立纯文本：追加合并，保留本机原文
+            var stickyRestored = false;
+            if (!string.IsNullOrWhiteSpace(data.StickyNoteText))
+            {
+                var current = _stickyNoteService.ReadText();
+                if (string.IsNullOrWhiteSpace(current))
+                {
+                    _stickyNoteService.WriteText(data.StickyNoteText);
+                }
+                else
+                {
+                    _stickyNoteService.WriteText(
+                        current.TrimEnd() + "\n\n--- 来自备份 " +
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " ---\n" +
+                        data.StickyNoteText);
+                }
+                stickyRestored = true;
+            }
+
             if (data.Settings != null)
             {
                 data.Settings.Id = 1;
@@ -109,6 +136,9 @@ public class BackupService
                 msg += $"\n轻量笔记：新增 {quickNoteStats.Added} 篇，跳过 {quickNoteStats.Skipped} 篇，" +
                        $"冲突另存 {quickNoteStats.Conflict} 篇（本机原有文件未被删除）。";
             }
+
+            if (stickyRestored)
+                msg += "\n桌面便签随手记已追加合并（本机原文保留）。";
 
             msg += "\n建议重启应用以刷新所有页面。";
             return (true, msg);
