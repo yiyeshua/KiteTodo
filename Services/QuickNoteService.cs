@@ -156,7 +156,7 @@ public class QuickNoteService
     {
         var dir = NormalizeParent(parentPath);
         Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, SanitizeName(name) + ".txt");
+        var file = Path.Combine(dir, SanitizeDocumentName(name) + ".txt");
         file = MakeUniquePath(file, isDirectory: false);
         File.WriteAllText(file, string.Empty, TextEncoding);
         return file;
@@ -167,7 +167,7 @@ public class QuickNoteService
     {
         var childDir = documentPath + ChildContainerSuffix;
         Directory.CreateDirectory(childDir);
-        var file = Path.Combine(childDir, SanitizeName(name) + ".txt");
+        var file = Path.Combine(childDir, SanitizeDocumentName(name) + ".txt");
         file = MakeUniquePath(file, isDirectory: false);
         File.WriteAllText(file, string.Empty, TextEncoding);
         return file;
@@ -198,7 +198,10 @@ public class QuickNoteService
     /// <summary>重命名节点（文件夹 / 文档），文档会同步处理子文档容器目录</summary>
     public void Rename(QuickNoteNode node, string newName)
     {
-        var safeName = SanitizeName(newName);
+        // 文档名要走「文档名」清洗（去掉用户误输的 .txt 尾巴），文件夹用普通名称
+        var safeName = node.NodeType == QuickNoteNodeType.Folder
+            ? SanitizeName(newName)
+            : SanitizeDocumentName(newName);
         if (string.IsNullOrWhiteSpace(safeName))
             return;
 
@@ -441,6 +444,18 @@ public class QuickNoteService
     // ===== 备份 / 恢复 / 搜索支持 =====
 
     /// <summary>
+    /// 判断是否为程序自动生成的副本（外部修改备份 / 恢复冲突另存）。
+    /// 这类文件不该再被备份或搜索重复收录，否则备份会越滚越大、搜索会出现重复结果。
+    /// 目录树仍会显示它们，方便用户查看或手动删除。
+    /// </summary>
+    private static bool IsGeneratedCopy(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        return name.Contains("(外部修改 ", StringComparison.Ordinal)
+               || name.Contains("(恢复冲突 ", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 导出全部笔记文本，键为相对根目录的路径（统一用 / 分隔，便于跨机器恢复）。
     /// 包含 .children 子文档目录里的 txt，保持目录结构即可完整还原。
     /// </summary>
@@ -452,6 +467,10 @@ public class QuickNoteService
 
         foreach (var file in SafeEnumerateFiles(RootPath, "*.txt", SearchOption.AllDirectories))
         {
+            // 自动副本不进备份，避免每次备份都把上一轮的副本再装一遍
+            if (IsGeneratedCopy(file))
+                continue;
+
             try
             {
                 var relative = Path.GetRelativePath(RootPath, file).Replace('\\', '/');
@@ -562,6 +581,10 @@ public class QuickNoteService
             if (hits.Count >= maxResults)
                 break;
 
+            // 自动副本内容与他人重复，不参与搜索
+            if (IsGeneratedCopy(file))
+                continue;
+
             try
             {
                 var text = File.ReadAllText(file, Encoding.UTF8);
@@ -638,13 +661,59 @@ public class QuickNoteService
         return RootPath;
     }
 
-    /// <summary>清理文件名中的非法字符</summary>
+    /// <summary>
+    /// 清理文件夹/文件名：过滤非法字符、结尾的点与空格、Windows 保留设备名，
+    /// 并避开 .children 这个子文档容器专用后缀（否则该文件夹会被目录树当成容器而"消失"）。
+    /// </summary>
     private static string SanitizeName(string name)
     {
         var trimmed = (name ?? string.Empty).Trim();
         foreach (var c in Path.GetInvalidFileNameChars())
             trimmed = trimmed.Replace(c, '_');
+
+        // Windows 会静默忽略结尾的点/空格，导致返回的路径与磁盘实际名字不一致
+        trimmed = trimmed.TrimEnd('.', ' ');
+
+        // CON / NUL / COM1 等保留设备名不在 InvalidFileNameChars 里，
+        // 直接拿去写文件会写到设备上，文件其实不存在（实测 CON.txt 写入后查不到）
+        var stem = trimmed;
+        var dot = stem.IndexOf('.');
+        if (dot >= 0)
+            stem = stem[..dot];
+        if (IsReservedDeviceName(stem))
+            trimmed = "_" + trimmed;
+
+        // .children 结尾的普通文件夹会被 BuildNodes 当成某篇文档的子文档容器跳过
+        if (trimmed.EndsWith(ChildContainerSuffix, StringComparison.OrdinalIgnoreCase))
+            trimmed += "_";
+
         return string.IsNullOrWhiteSpace(trimmed) ? "未命名" : trimmed;
+    }
+
+    /// <summary>文档名清洗：在通用清洗之上，去掉用户手输的 .txt 尾巴，避免出现 笔记.txt.txt</summary>
+    private static string SanitizeDocumentName(string name)
+    {
+        var safe = SanitizeName(name);
+        if (safe.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            safe = safe[..^4].TrimEnd('.', ' ');
+        return string.IsNullOrWhiteSpace(safe) ? "未命名" : safe;
+    }
+
+    /// <summary>判断是否为 Windows 保留设备名（大小写不敏感）</summary>
+    private static bool IsReservedDeviceName(string stem)
+    {
+        if (string.IsNullOrEmpty(stem))
+            return false;
+
+        var upper = stem.ToUpperInvariant();
+        if (upper is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$")
+            return true;
+
+        // COM1..COM9 / LPT1..LPT9
+        return upper.Length == 4
+               && (upper.StartsWith("COM", StringComparison.Ordinal)
+                   || upper.StartsWith("LPT", StringComparison.Ordinal))
+               && upper[3] >= '1' && upper[3] <= '9';
     }
 
     /// <summary>若路径已存在则追加 (2)(3)... 生成唯一路径</summary>

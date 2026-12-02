@@ -40,7 +40,7 @@
                                Click="OnRenameClick"
                                Icon="{ui:SymbolIcon Rename24}"/>
                     <ui:Button Content="删除" Appearance="Secondary" Margin="0,0,6,0"
-                               Command="{Binding DeleteNodeCommand}"
+                               Click="OnDeleteClick"
                                Icon="{ui:SymbolIcon Delete24}"/>
                     <ui:Button Content="打开文件夹" Appearance="Secondary" Margin="0,0,6,0"
                                Command="{Binding OpenInExplorerCommand}"

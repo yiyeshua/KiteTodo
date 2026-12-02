@@ -32,6 +32,9 @@ public partial class HomePage : Page
         InitEditReminderCombos();
         Loaded += (_, _) =>
         {
+            // 页面被导航缓存复用时构造函数不会再跑，这里重载一次数据库，
+            // 保证从「轻量笔记」转过来的待办能立刻出现在列表里。
+            _vm.LoadTodos();
             ApplySearchNavigationRequest();
             SyncViewSelector();
         };

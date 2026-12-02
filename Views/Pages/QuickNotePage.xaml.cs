@@ -364,12 +364,31 @@ public partial class QuickNotePage : Page
             ShowRenameDialog(node);
     }
 
+    /// <summary>工具栏「删除」按钮：与右键菜单共用同一套确认逻辑，避免一点即删</summary>
+    private void OnDeleteClick(object sender, RoutedEventArgs e)
+    {
+        if (_vm.SelectedNode == null)
+        {
+            _vm.StatusText = "请先选中要删除的项";
+            return;
+        }
+
+        ConfirmDelete(_vm.SelectedNode);
+    }
+
     private void OnCtxDelete(object sender, RoutedEventArgs e)
     {
         var node = GetNodeFromSender(sender);
-        if (node == null)
-            return;
+        if (node != null)
+            ConfirmDelete(node);
+    }
 
+    /// <summary>
+    /// 统一删除入口：先确认，再 flush 未落盘内容，最后移入回收站。
+    /// 工具栏和右键菜单都走这里，行为保持一致。
+    /// </summary>
+    private void ConfirmDelete(QuickNoteNode node)
+    {
         var result = MessageBox.Show(
             $"确定删除「{node.Name}」吗？\n该操作会连同其中的所有笔记一起移入回收站，可在工具栏「回收站」中恢复。",
             "轻量笔记",

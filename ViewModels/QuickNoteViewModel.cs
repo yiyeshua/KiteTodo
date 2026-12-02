@@ -96,23 +96,38 @@ public partial class QuickNoteViewModel : ObservableObject
     [RelayCommand]
     private void NewFolder()
     {
-        var parent = GetTargetParentPath();
-        var path = _service.CreateFolder(parent, "新建文件夹");
-        RefreshTree();
-        SelectPath(path);
-        StatusText = $"已创建文件夹 {Path.GetFileName(path)}";
+        try
+        {
+            var parent = GetTargetParentPath();
+            var path = _service.CreateFolder(parent, "新建文件夹");
+            RefreshTree();
+            SelectPath(path);
+            StatusText = $"已创建文件夹 {Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            // 文件系统异常（占用、权限、路径过长）统一在状态栏提示，不抛到 UI 线程
+            StatusText = $"新建文件夹失败：{ex.Message}";
+        }
     }
 
     /// <summary>新建文本文档</summary>
     [RelayCommand]
     private void NewDocument()
     {
-        var parent = GetTargetParentPath();
-        var path = _service.CreateDocument(parent, "新建笔记");
-        RefreshTree();
-        var node = FindNode(TreeNodes, path);
-        OpenNode(node);
-        StatusText = $"已创建笔记 {Path.GetFileNameWithoutExtension(path)}";
+        try
+        {
+            var parent = GetTargetParentPath();
+            var path = _service.CreateDocument(parent, "新建笔记");
+            RefreshTree();
+            var node = FindNode(TreeNodes, path);
+            OpenNode(node);
+            StatusText = $"已创建笔记 {Path.GetFileNameWithoutExtension(path)}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"新建笔记失败：{ex.Message}";
+        }
     }
 
     /// <summary>为当前选中的文档新建子文档</summary>
@@ -125,11 +140,18 @@ public partial class QuickNoteViewModel : ObservableObject
             return;
         }
 
-        var path = _service.CreateChildDocument(SelectedNode.FullPath, "新建子文档");
-        RefreshTree();
-        var node = FindNode(TreeNodes, path);
-        OpenNode(node);
-        StatusText = $"已创建子文档 {Path.GetFileNameWithoutExtension(path)}";
+        try
+        {
+            var path = _service.CreateChildDocument(SelectedNode.FullPath, "新建子文档");
+            RefreshTree();
+            var node = FindNode(TreeNodes, path);
+            OpenNode(node);
+            StatusText = $"已创建子文档 {Path.GetFileNameWithoutExtension(path)}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"新建子文档失败：{ex.Message}";
+        }
     }
 
     /// <summary>删除当前选中的节点（含其下所有内容）</summary>
@@ -143,10 +165,18 @@ public partial class QuickNoteViewModel : ObservableObject
         }
 
         // 移入回收站而不是真删，误删可恢复
-        _service.MoveToTrash(SelectedNode);
+        var removedPath = SelectedNode.FullPath;
+        try
+        {
+            _service.MoveToTrash(SelectedNode);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"删除失败（文件可能被占用）：{ex.Message}";
+            return;
+        }
 
         // 关闭受影响的标签页
-        var removedPath = SelectedNode.FullPath;
         var toClose = Tabs.Where(t => IsUnderPath(t.FilePath, removedPath)).ToList();
         foreach (var tab in toClose)
             Tabs.Remove(tab);

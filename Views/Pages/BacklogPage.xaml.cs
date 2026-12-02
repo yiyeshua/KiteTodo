@@ -27,7 +27,12 @@ public partial class BacklogPage : Page
         InitializeComponent();
         DataContext = _vm;
         LoadCategoryItems();
-        Loaded += (_, _) => UpdateBacklogListLayout();
+        Loaded += (_, _) =>
+        {
+            // 页面被导航缓存复用时重载一次，保证从轻量笔记转入的事项立即可见
+            _vm.LoadItems();
+            UpdateBacklogListLayout();
+        };
         BacklogListBox.ItemContainerGenerator.StatusChanged += (_, _) => UpdateBacklogListLayout();
     }
 
