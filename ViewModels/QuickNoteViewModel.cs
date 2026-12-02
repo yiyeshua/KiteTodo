@@ -220,7 +220,15 @@ public partial class QuickNoteViewModel : ObservableObject
             return;
 
         var oldPath = SelectedNode.FullPath;
-        _service.Rename(SelectedNode, newName);
+        try
+        {
+            _service.Rename(SelectedNode, newName);
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"重命名失败：{ex.Message}";
+            return;
+        }
 
         // 更新已打开标签的路径与标题
         foreach (var tab in Tabs.Where(t => PathsEqual(t.FilePath, oldPath)).ToList())
