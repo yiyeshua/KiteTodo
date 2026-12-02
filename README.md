@@ -423,7 +423,10 @@ private void Save()
 - **保存策略**：输入停止 2 秒后自动写盘；切换标签、切换页面、关闭标签、程序退出前都会立即保存；`Ctrl+S` 可手动触发。保存失败时保留未保存状态并自动重试。
 - **备份与恢复**：轻量笔记已纳入「数据导出」页面的 JSON 备份：备份文件中以相对路径 + 文本内容的形式保存全部 `.txt`。恢复时采用**合并**策略，不删除本机已有笔记；同名但内容不同的文件会另存为「(恢复冲突 时间).txt」供人工取舍。旧版本备份没有该字段时自动跳过。
 - **全局搜索**：「搜索」页面可同时搜到轻量笔记，结果按「轻量笔记」分组显示；点击结果会跳转到轻量笔记页、打开对应文件并选中关键词。
-- **主要代码**：`Services/QuickNoteService.cs`、`ViewModels/QuickNoteViewModel.cs`、`Views/Pages/QuickNotePage.xaml(.cs)`。
+- **与主程序打通**：工具栏和右键菜单提供「转待办」（排期今天）、「转事项池」、「提取清单待办」（把未勾选的 `- [ ]` 行批量生成今日待办）。标题优先取首个 `# 一级标题`，否则用文件名；全文作为描述，分类统一标记为 `轻量笔记`。转换**只读取、不修改原 txt**，原文默认保留；入口会先 flush 未落盘的改动，避免转到旧内容。
+- **回收站**：删除改为移入 `%LOCALAPPDATA%\KiteTodo\QuickNotesTrash`（在笔记根目录之外，不会被目录树/搜索/备份扫描到），工具栏「回收站」可恢复、永久删除或清空；恢复时若原位被占用会自动追加 `(2)` 编号。
+- **外部修改保护**：保存前若发现磁盘内容与我们上次写入的不同（说明被其他编辑器改过），会先把磁盘版本另存为 `笔记名(外部修改 时间).txt`，再写回当前内容，不静默覆盖。
+- **主要代码**：`Services/QuickNoteService.cs`、`Services/QuickNoteConvertService.cs`、`ViewModels/QuickNoteViewModel.cs`、`Views/Pages/QuickNotePage.xaml(.cs)`、`Views/QuickNoteTrashDialog.xaml(.cs)`。
 
 > 轻量笔记的数据不经过 LiteDB；若要整体搬迁，既可以用「数据导出」页面的 JSON 备份，也可以直接复制 `QuickNotes` 文件夹。
 

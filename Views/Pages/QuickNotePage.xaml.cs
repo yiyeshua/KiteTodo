@@ -4,6 +4,7 @@
 // 关键点：切换标签、离开页面、退出程序前都会立即写回磁盘，避免内容丢失。
 // ============================================================================
 
+using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -15,6 +16,7 @@ using System.Windows.Navigation;
 using System.Windows.Threading;
 using KiteTodo.Helpers;
 using KiteTodo.Models;
+using KiteTodo.Services;
 using KiteTodo.Views;
 using KiteTodo.ViewModels;
 
@@ -32,8 +34,12 @@ public partial class QuickNotePage : Page
     private static readonly TimeSpan AutoSaveDelay = TimeSpan.FromSeconds(2);
 
     private readonly QuickNoteViewModel _vm = new();
+    private readonly QuickNoteService _noteService = new();
+    private readonly QuickNoteConvertService _convertService = new();
     private readonly DispatcherTimer _autoSaveTimer;
     private bool _syncingTreeSelection;
+
+    private enum ConvertAction { Todo, Backlog, Checklist }
 
     public QuickNotePage()
     {
@@ -365,7 +371,7 @@ public partial class QuickNotePage : Page
             return;
 
         var result = MessageBox.Show(
-            $"确定删除「{node.Name}」吗？\n该操作会一并删除其中的所有笔记，且无法撤销。",
+            $"确定删除「{node.Name}」吗？\n该操作会连同其中的所有笔记一起移入回收站，可在工具栏「回收站」中恢复。",
             "轻量笔记",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -381,6 +387,129 @@ public partial class QuickNotePage : Page
     {
         SelectNode(GetNodeFromSender(sender));
         _vm.OpenInExplorerCommand.Execute(null);
+    }
+
+    // ===== 与主程序数据打通：转待办 / 事项池 / 清单提取 / 回收站 =====
+
+    private void OnConvertToTodoClick(object sender, RoutedEventArgs e) => RunConversion(ConvertAction.Todo);
+    private void OnConvertToBacklogClick(object sender, RoutedEventArgs e) => RunConversion(ConvertAction.Backlog);
+    private void OnExtractChecklistClick(object sender, RoutedEventArgs e) => RunConversion(ConvertAction.Checklist);
+
+    private void OnCtxConvertToTodo(object sender, RoutedEventArgs e)
+    {
+        PrepareContextTarget(sender);
+        RunConversion(ConvertAction.Todo);
+    }
+
+    private void OnCtxConvertToBacklog(object sender, RoutedEventArgs e)
+    {
+        PrepareContextTarget(sender);
+        RunConversion(ConvertAction.Backlog);
+    }
+
+    private void OnCtxExtractChecklist(object sender, RoutedEventArgs e)
+    {
+        PrepareContextTarget(sender);
+        RunConversion(ConvertAction.Checklist);
+    }
+
+    /// <summary>
+    /// 右键菜单转换时，先把右键节点设为选中并激活对应标签页，
+    /// 否则会误把当前正在编辑的另一篇笔记转过去。
+    /// </summary>
+    private void PrepareContextTarget(object sender)
+    {
+        var node = GetNodeFromSender(sender);
+        if (node == null)
+            return;
+
+        SelectNode(node);
+        if (node.NodeType == QuickNoteNodeType.Document)
+            _vm.OpenNode(node);
+    }
+
+    /// <summary>
+    /// 统一转换入口。关键点：先 Flush，把 2 秒防抖窗口里尚未写盘的内容落盘，
+    /// 保证转换用的是最新文本，同时原 txt 文件始终保留。
+    /// </summary>
+    private void RunConversion(ConvertAction action)
+    {
+        FlushPendingAutoSave();
+
+        string path;
+        string content;
+        if (_vm.ActiveTab != null)
+        {
+            path = _vm.ActiveTab.FilePath;
+            content = _vm.ActiveTab.Content;
+        }
+        else if (_vm.SelectedNode is { NodeType: QuickNoteNodeType.Document } node)
+        {
+            path = node.FullPath;
+            content = _noteService.ReadText(path);
+        }
+        else
+        {
+            _vm.StatusText = "请先打开或选中一篇笔记，再进行转换";
+            return;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path);
+        try
+        {
+            switch (action)
+            {
+                case ConvertAction.Todo:
+                    _convertService.ConvertToTodo(path, content);
+                    _vm.StatusText = $"已转为今日待办（原文保留）：{name}";
+                    AlertService.ShowCornerToast("已转为今日待办，原文保留");
+                    break;
+
+                case ConvertAction.Backlog:
+                    _convertService.ConvertToBacklog(path, content);
+                    _vm.StatusText = $"已转入事项池（原文保留）：{name}";
+                    AlertService.ShowCornerToast("已转入事项池，原文保留");
+                    break;
+
+                case ConvertAction.Checklist:
+                    var count = QuickNoteConvertService.CountPendingChecklistItems(content);
+                    if (count == 0)
+                    {
+                        _vm.StatusText = "没有找到未勾选的 - [ ] 清单行";
+                        return;
+                    }
+
+                    var confirm = MessageBox.Show(
+                        $"将从「{name}」提取 {count} 条未勾选的清单，生成到今日待办。\n原文保持不变，是否继续？",
+                        "提取清单待办", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (confirm != MessageBoxResult.Yes)
+                        return;
+
+                    var todos = _convertService.ExtractChecklistTodos(content);
+                    _vm.StatusText = $"已提取 {todos.Count} 条清单待办（原文保留）";
+                    AlertService.ShowCornerToast($"已提取 {todos.Count} 条待办");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _vm.StatusText = $"转换失败：{ex.Message}";
+        }
+    }
+
+    /// <summary>打开回收站对话框，若有恢复则刷新目录树</summary>
+    private void OnTrashClick(object sender, RoutedEventArgs e)
+    {
+        FlushPendingAutoSave();
+        var dialog = new QuickNoteTrashDialog { Owner = Window.GetWindow(this) };
+        dialog.ShowDialog();
+
+        if (dialog.HasRestored)
+        {
+            _vm.RefreshTree();
+            ExpandAllTreeItems();
+            _vm.StatusText = "已从回收站恢复，目录已刷新";
+        }
     }
 
     /// <summary>刷新目录后重新展开所有层级（TreeView 默认折叠）</summary>

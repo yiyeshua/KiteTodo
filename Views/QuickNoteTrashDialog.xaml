@@ -1,0 +1,54 @@
+<Window x:Class="KiteTodo.Views.QuickNoteTrashDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="轻量笔记 · 回收站" Width="560" Height="380"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResize"
+        Background="{DynamicResource CustomWindowBg}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="删除的笔记与文件夹会先移到这里，可随时恢复到原来的位置。"
+                   FontSize="12.5" TextWrapping="Wrap"
+                   Foreground="{DynamicResource CustomFgSecondary}" Margin="0,0,0,10"/>
+
+        <ListBox x:Name="TrashList" Grid.Row="1"
+                 Background="{DynamicResource CustomSubtleBg}"
+                 BorderBrush="{DynamicResource CustomSubtleBorder}"
+                 Foreground="{DynamicResource CustomFg}"
+                 SelectionMode="Single">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="4,3">
+                        <TextBlock Text="{Binding DisplayText}" FontSize="12.5"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding DeletedAtText}" FontSize="11"
+                                   Foreground="{DynamicResource CustomFgSecondary}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="EmptyHint" Grid.Row="1" Text="回收站是空的"
+                   FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="Collapsed"
+                   Foreground="{DynamicResource CustomFgSecondary}"/>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+            <Button Content="恢复选中" Width="92" Height="30" Margin="0,0,8,0" Click="OnRestore"/>
+            <Button Content="永久删除" Width="92" Height="30" Margin="0,0,8,0" Click="OnPurge"/>
+            <Button Content="清空回收站" Width="100" Height="30" Click="OnEmpty"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <TextBlock x:Name="StatusText" FontSize="12" VerticalAlignment="Center"
+                       Foreground="{DynamicResource CustomFgSecondary}" Margin="0,0,12,0"/>
+            <Button Content="关闭" Width="76" Height="30" IsCancel="True" Click="OnClose"/>
+        </StackPanel>
+    </Grid>
+</Window>

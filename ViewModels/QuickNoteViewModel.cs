@@ -142,7 +142,8 @@ public partial class QuickNoteViewModel : ObservableObject
             return;
         }
 
-        _service.Delete(SelectedNode);
+        // 移入回收站而不是真删，误删可恢复
+        _service.MoveToTrash(SelectedNode);
 
         // 关闭受影响的标签页
         var removedPath = SelectedNode.FullPath;
@@ -153,7 +154,7 @@ public partial class QuickNoteViewModel : ObservableObject
             ActiveTab = Tabs.LastOrDefault();
 
         RefreshTree();
-        StatusText = $"已删除 {Path.GetFileName(removedPath)}";
+        StatusText = $"已移入回收站：{Path.GetFileName(removedPath)}（可在工具栏回收站中恢复）";
     }
 
     /// <summary>在资源管理器中打开当前节点所在目录</summary>
@@ -194,11 +195,16 @@ public partial class QuickNoteViewModel : ObservableObject
     {
         try
         {
+            // 磁盘内容与我们上次写入的不同 => 被外部编辑器改过，先留一份副本
+            var externalBackup = _service.BackupExternalVersion(tab.FilePath, tab.SavedContent);
+
             _service.WriteText(tab.FilePath, tab.Content);
             tab.SavedContent = tab.Content;
             tab.IsDirty = false;
             tab.LastWriteTime = GetLastWriteTime(tab.FilePath);
-            StatusText = $"已保存 {tab.Title}  {DateTime.Now:HH:mm:ss}";
+            StatusText = externalBackup
+                ? $"检测到外部修改，已另存副本；已保存 {tab.Title}  {DateTime.Now:HH:mm:ss}"
+                : $"已保存 {tab.Title}  {DateTime.Now:HH:mm:ss}";
         }
         catch (Exception ex)
         {

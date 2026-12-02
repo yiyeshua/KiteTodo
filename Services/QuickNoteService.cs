@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using KiteTodo.Models;
 
 namespace KiteTodo.Services;
@@ -28,10 +29,19 @@ public class QuickNoteService
     /// <summary>轻量记事本的根目录</summary>
     public string RootPath { get; }
 
+    /// <summary>
+    /// 回收站目录。特意放在 RootPath **之外**，这样目录树、搜索、备份都不会扫描到已删除内容。
+    /// </summary>
+    public string TrashPath { get; }
+
+    /// <summary>回收站容器内的元数据文件名</summary>
+    private const string TrashMetaFileName = "kitetodo-trash-meta.json";
+
     public QuickNoteService()
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         RootPath = Path.Combine(appData, "KiteTodo", "QuickNotes");
+        TrashPath = Path.Combine(appData, "KiteTodo", "QuickNotesTrash");
         EnsureRoot();
     }
 
@@ -221,21 +231,181 @@ public class QuickNoteService
         }
     }
 
-    /// <summary>删除节点。文档的 .children 目录会一并删除；文件夹递归删除</summary>
-    public void Delete(QuickNoteNode node)
+    /// <summary>
+    /// 删除节点：整体移入回收站（而不是真删），文档的 .children 目录随行。
+    /// 返回元数据条目，便于界面提示"已移入回收站，可恢复"。
+    /// </summary>
+    public QuickNoteTrashItem MoveToTrash(QuickNoteNode node)
     {
-        if (node.NodeType == QuickNoteNodeType.Folder)
+        EnsureTrash();
+
+        var id = DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N")[..6];
+        var container = Path.Combine(TrashPath, id);
+        Directory.CreateDirectory(container);
+
+        var storedName = Path.GetFileName(node.FullPath);
+        var storedPath = Path.Combine(container, storedName);
+        var isFolder = node.NodeType == QuickNoteNodeType.Folder;
+
+        if (isFolder)
         {
             if (Directory.Exists(node.FullPath))
-                Directory.Delete(node.FullPath, recursive: true);
+                Directory.Move(node.FullPath, storedPath);
         }
         else
         {
             if (File.Exists(node.FullPath))
-                File.Delete(node.FullPath);
+                File.Move(node.FullPath, storedPath);
+
+            // 子文档容器目录跟着一起搬走
             var childDir = node.FullPath + ChildContainerSuffix;
             if (Directory.Exists(childDir))
-                Directory.Delete(childDir, recursive: true);
+                Directory.Move(childDir, storedPath + ChildContainerSuffix);
+        }
+
+        var item = new QuickNoteTrashItem
+        {
+            Id = id,
+            Name = isFolder ? storedName : Path.GetFileNameWithoutExtension(storedName),
+            RelativePath = Path.GetRelativePath(RootPath, node.FullPath),
+            StoredName = storedName,
+            IsFolder = isFolder,
+            DeletedAt = DateTime.Now
+        };
+
+        File.WriteAllText(
+            Path.Combine(container, TrashMetaFileName),
+            JsonSerializer.Serialize(item),
+            TextEncoding);
+        return item;
+    }
+
+    /// <summary>确保回收站目录存在</summary>
+    private void EnsureTrash()
+    {
+        Directory.CreateDirectory(TrashPath);
+    }
+
+    /// <summary>列出回收站条目，按删除时间倒序；元数据丢失时按目录内容兜底解析</summary>
+    public List<QuickNoteTrashItem> ListTrash()
+    {
+        EnsureTrash();
+        var items = new List<QuickNoteTrashItem>();
+
+        foreach (var dir in SafeEnumerateDirectories(TrashPath))
+        {
+            var metaPath = Path.Combine(dir, TrashMetaFileName);
+            try
+            {
+                if (File.Exists(metaPath))
+                {
+                    var item = JsonSerializer.Deserialize<QuickNoteTrashItem>(File.ReadAllText(metaPath, Encoding.UTF8));
+                    if (item != null)
+                    {
+                        item.Id = Path.GetFileName(dir);
+                        items.Add(item);
+                        continue;
+                    }
+                }
+
+                // 元数据损坏：用容器里第一个非元数据项兜底
+                var fallback = Directory.GetFileSystemEntries(dir)
+                    .FirstOrDefault(p => !string.Equals(Path.GetFileName(p), TrashMetaFileName, StringComparison.OrdinalIgnoreCase));
+                if (fallback == null)
+                    continue;
+
+                items.Add(new QuickNoteTrashItem
+                {
+                    Id = Path.GetFileName(dir),
+                    Name = Path.GetFileNameWithoutExtension(fallback),
+                    RelativePath = Path.GetFileName(fallback),
+                    StoredName = Path.GetFileName(fallback),
+                    IsFolder = Directory.Exists(fallback),
+                    DeletedAt = Directory.GetCreationTime(dir)
+                });
+            }
+            catch
+            {
+                // 单个条目损坏不影响列表
+            }
+        }
+
+        return items.OrderByDescending(x => x.DeletedAt).ToList();
+    }
+
+    /// <summary>
+    /// 从回收站恢复条目到原相对路径。若原位已被占用，自动追加 (2)(3)... 避免失败。
+    /// 返回实际恢复到磁盘的完整路径。
+    /// </summary>
+    public string RestoreFromTrash(string id)
+    {
+        var container = Path.Combine(TrashPath, id);
+        if (!Directory.Exists(container))
+            throw new DirectoryNotFoundException("回收站条目不存在");
+
+        var metaPath = Path.Combine(container, TrashMetaFileName);
+        var item = File.Exists(metaPath)
+            ? JsonSerializer.Deserialize<QuickNoteTrashItem>(File.ReadAllText(metaPath, Encoding.UTF8))
+            : null;
+
+        var relative = item?.RelativePath ?? string.Empty;
+        var storedName = item?.StoredName ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(storedName))
+        {
+            storedName = Directory.GetFileSystemEntries(container)
+                .Select(Path.GetFileName)
+                .FirstOrDefault(n => !string.Equals(n, TrashMetaFileName, StringComparison.OrdinalIgnoreCase))
+                ?? string.Empty;
+        }
+
+        var source = Path.Combine(container, storedName);
+        var isFolder = item?.IsFolder ?? Directory.Exists(source);
+        var relativeFull = string.IsNullOrWhiteSpace(relative)
+            ? storedName
+            : relative.Replace('/', Path.DirectorySeparatorChar);
+
+        var target = Path.GetFullPath(Path.Combine(RootPath, relativeFull));
+        var rootPrefix = Path.GetFullPath(RootPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!target.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            target = Path.Combine(RootPath, storedName); // 防越界，退回根目录
+
+        var dir = Path.GetDirectoryName(target);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        target = MakeUniquePath(target, isDirectory: isFolder);
+        if (isFolder)
+        {
+            Directory.Move(source, target);
+        }
+        else
+        {
+            File.Move(source, target);
+            var childSource = source + ChildContainerSuffix;
+            if (Directory.Exists(childSource))
+                Directory.Move(childSource, target + ChildContainerSuffix);
+        }
+
+        Directory.Delete(container, recursive: true);
+        return target;
+    }
+
+    /// <summary>永久删除单条回收站条目</summary>
+    public void PurgeTrashItem(string id)
+    {
+        var container = Path.Combine(TrashPath, id);
+        if (Directory.Exists(container))
+            Directory.Delete(container, recursive: true);
+    }
+
+    /// <summary>清空回收站</summary>
+    public void EmptyTrash()
+    {
+        EnsureTrash();
+        foreach (var dir in SafeEnumerateDirectories(TrashPath))
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch { /* 单个条目占用时跳过 */ }
         }
     }
 
@@ -416,6 +586,42 @@ public class QuickNoteService
             }
         }
         return hits;
+    }
+
+    /// <summary>
+    /// 保存前检测外部修改：磁盘内容与"本标签上次写入的内容"不一致时，
+    /// 说明文件被其他编辑器改过，先把磁盘版本另存为副本再让调用方写回，避免静默覆盖。
+    /// 返回是否生成了副本。
+    /// </summary>
+    public bool BackupExternalVersion(string path, string lastSavedContent)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return false;
+
+            var diskContent = File.ReadAllText(path, Encoding.UTF8);
+            if (string.Equals(diskContent, lastSavedContent, StringComparison.Ordinal))
+                return false;
+
+            var dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(dir))
+                return false;
+
+            var name = Path.GetFileNameWithoutExtension(path);
+            var ext = Path.GetExtension(path);
+            var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            var copy = Path.Combine(dir, $"{name}(外部修改 {stamp}){ext}");
+            for (var i = 2; File.Exists(copy); i++)
+                copy = Path.Combine(dir, $"{name}(外部修改 {stamp} {i}){ext}");
+
+            File.Copy(path, copy);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>把父路径规范化到根目录范围内，避免越界访问</summary>

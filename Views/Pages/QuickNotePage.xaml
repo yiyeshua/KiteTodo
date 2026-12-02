@@ -26,7 +26,7 @@
                 Background="{DynamicResource CustomSubtleBg}"
                 Padding="8,6" Margin="0,0,0,10">
             <DockPanel LastChildFill="False">
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <WrapPanel Orientation="Horizontal" DockPanel.Dock="Left">
                     <ui:Button Content="新建笔记" Appearance="Primary" Margin="0,0,6,0"
                                Command="{Binding NewDocumentCommand}"
                                Icon="{ui:SymbolIcon DocumentAdd24}"/>
@@ -42,10 +42,22 @@
                     <ui:Button Content="删除" Appearance="Secondary" Margin="0,0,6,0"
                                Command="{Binding DeleteNodeCommand}"
                                Icon="{ui:SymbolIcon Delete24}"/>
-                    <ui:Button Content="打开文件夹" Appearance="Secondary"
+                    <ui:Button Content="打开文件夹" Appearance="Secondary" Margin="0,0,6,0"
                                Command="{Binding OpenInExplorerCommand}"
                                Icon="{ui:SymbolIcon FolderOpen24}"/>
-                </StackPanel>
+                    <ui:Button Content="回收站" Appearance="Secondary" Margin="0,0,6,0"
+                               Click="OnTrashClick"
+                               Icon="{ui:SymbolIcon Delete24}"/>
+                    <ui:Button Content="转待办" Appearance="Secondary" Margin="0,0,6,0"
+                               Click="OnConvertToTodoClick"
+                               Icon="{ui:SymbolIcon TaskListAdd24}"/>
+                    <ui:Button Content="转事项池" Appearance="Secondary" Margin="0,0,6,0"
+                               Click="OnConvertToBacklogClick"
+                               Icon="{ui:SymbolIcon Archive24}"/>
+                    <ui:Button Content="提取清单待办" Appearance="Secondary" Margin="0,0,6,0"
+                               Click="OnExtractChecklistClick"
+                               Icon="{ui:SymbolIcon ClipboardTaskListLtr24}"/>
+                </WrapPanel>
 
                 <ui:Button DockPanel.Dock="Right" Content="刷新目录"
                            Appearance="Secondary" Click="OnRefreshClick"
@@ -89,7 +101,11 @@
                                 <MenuItem Header="新建子文档" Click="OnCtxNewChild" Icon="{ui:SymbolIcon DocumentArrowDown24}"/>
                                 <MenuItem Header="重命名" Click="OnCtxRename" Icon="{ui:SymbolIcon Rename24}"/>
                                 <Separator/>
-                                <MenuItem Header="删除" Click="OnCtxDelete" Icon="{ui:SymbolIcon Delete24}"/>
+                                <MenuItem Header="转为今日待办" Click="OnCtxConvertToTodo" Icon="{ui:SymbolIcon TaskListAdd24}"/>
+                                <MenuItem Header="转入事项池" Click="OnCtxConvertToBacklog" Icon="{ui:SymbolIcon Archive24}"/>
+                                <MenuItem Header="提取清单待办" Click="OnCtxExtractChecklist" Icon="{ui:SymbolIcon ClipboardTaskListLtr24}"/>
+                                <Separator/>
+                                <MenuItem Header="删除（移入回收站）" Click="OnCtxDelete" Icon="{ui:SymbolIcon Delete24}"/>
                                 <MenuItem Header="在资源管理器中打开" Click="OnCtxExplorer" Icon="{ui:SymbolIcon FolderOpen24}"/>
                             </ContextMenu>
                         </TreeView.Resources>
