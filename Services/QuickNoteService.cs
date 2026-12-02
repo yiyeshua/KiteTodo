@@ -66,9 +66,10 @@ public class QuickNoteService
             var name = Path.GetFileName(dir);
 
             // 跳过属于某篇文档的子文档容器目录（它由文档节点负责加载）
+            // 目录名形如"笔记名.txt.children"，去掉 .children 后已经包含 .txt，不能再拼一次
             if (name.EndsWith(ChildContainerSuffix, StringComparison.OrdinalIgnoreCase))
             {
-                var ownerDoc = name[..^ChildContainerSuffix.Length] + ".txt";
+                var ownerDoc = name[..^ChildContainerSuffix.Length];
                 if (File.Exists(Path.Combine(directoryPath, ownerDoc)))
                     continue;
             }
