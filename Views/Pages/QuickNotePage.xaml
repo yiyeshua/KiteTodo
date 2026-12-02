@@ -79,25 +79,26 @@
                               Background="Transparent" BorderThickness="0"
                               Padding="6,2,6,8"
                               MouseDoubleClick="OnTreeMouseDoubleClick">
+                        <TreeView.Resources>
+                            <!-- 右键菜单放在资源里定义：Style.Setter.Value 内的事件处理器会导致 XAML 事件连接错位 -->
+                            <ContextMenu x:Key="NodeContextMenu" x:Shared="False"
+                                         DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Header="打开" Click="OnCtxOpen" Icon="{ui:SymbolIcon Document24}"/>
+                                <MenuItem Header="新建笔记（同级）" Click="OnCtxNewDocument" Icon="{ui:SymbolIcon DocumentAdd24}"/>
+                                <MenuItem Header="新建文件夹（同级）" Click="OnCtxNewFolder" Icon="{ui:SymbolIcon FolderAdd24}"/>
+                                <MenuItem Header="新建子文档" Click="OnCtxNewChild" Icon="{ui:SymbolIcon DocumentArrowDown24}"/>
+                                <MenuItem Header="重命名" Click="OnCtxRename" Icon="{ui:SymbolIcon Rename24}"/>
+                                <Separator/>
+                                <MenuItem Header="删除" Click="OnCtxDelete" Icon="{ui:SymbolIcon Delete24}"/>
+                                <MenuItem Header="在资源管理器中打开" Click="OnCtxExplorer" Icon="{ui:SymbolIcon FolderOpen24}"/>
+                            </ContextMenu>
+                        </TreeView.Resources>
                         <TreeView.ItemContainerStyle>
                             <Style TargetType="TreeViewItem">
                                 <Setter Property="Tag" Value="{Binding}"/>
                                 <Setter Property="Foreground" Value="{DynamicResource CustomFg}"/>
                                 <Setter Property="IsExpanded" Value="True"/>
-                                <Setter Property="ContextMenu">
-                                    <Setter.Value>
-                                        <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
-                                            <MenuItem Header="打开" Click="OnCtxOpen" Icon="{ui:SymbolIcon Document24}"/>
-                                            <MenuItem Header="新建笔记（同级）" Click="OnCtxNewDocument" Icon="{ui:SymbolIcon DocumentAdd24}"/>
-                                            <MenuItem Header="新建文件夹（同级）" Click="OnCtxNewFolder" Icon="{ui:SymbolIcon FolderAdd24}"/>
-                                            <MenuItem Header="新建子文档" Click="OnCtxNewChild" Icon="{ui:SymbolIcon DocumentArrowDown24}"/>
-                                            <MenuItem Header="重命名" Click="OnCtxRename" Icon="{ui:SymbolIcon Rename24}"/>
-                                            <Separator/>
-                                            <MenuItem Header="删除" Click="OnCtxDelete" Icon="{ui:SymbolIcon Delete24}"/>
-                                            <MenuItem Header="在资源管理器中打开" Click="OnCtxExplorer" Icon="{ui:SymbolIcon FolderOpen24}"/>
-                                        </ContextMenu>
-                                    </Setter.Value>
-                                </Setter>
+                                <Setter Property="ContextMenu" Value="{StaticResource NodeContextMenu}"/>
                             </Style>
                         </TreeView.ItemContainerStyle>
                         <TreeView.ItemTemplate>
