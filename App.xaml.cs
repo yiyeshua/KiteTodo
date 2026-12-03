@@ -416,13 +416,13 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// 主窗口右键「显示为便笺」：把选中的单条待办贴进桌面便笺。
-    /// 这是手动、单条、单向的操作，便笺不会反向同步整个待办列表。
+    /// 主窗口右键「显示为便笺」：把选中的单条待办（标题 + 详细内容 + 子任务清单）
+    /// 贴进桌面便笺。这是手动、单条、单向的操作，便笺不会反向同步整个待办列表。
     /// </summary>
-    public void ShowTodoInStickyNote(string title)
+    public void ShowTodoInStickyNote(TodoItem item)
     {
         ShowStickyNote();
-        _stickyNoteWindow?.AppendTodoToNote(title);
+        _stickyNoteWindow?.AppendTodoToNote(item);
     }
 
     /// <summary>设置页保存后调用：开关、置顶即时生效</summary>

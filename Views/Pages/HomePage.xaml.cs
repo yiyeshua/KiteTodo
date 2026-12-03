@@ -511,8 +511,8 @@ public partial class HomePage : Page
     }
 
     /// <summary>
-    /// 右键「显示为便笺」：把这一条待办的标题贴到桌面便笺上。
-    /// 只是手动贴一条文本，不改动待办本身，便笺也不会反向同步整个待办列表。
+    /// 右键「显示为便笺」：把这一条待办连同详细内容、子任务清单一起贴到桌面便笺上。
+    /// 只是手动贴一段文本，不改动待办本身，便笺也不会反向同步整个待办列表。
     /// </summary>
     private void OnShowTodoInStickyNote(object sender, RoutedEventArgs e)
     {
@@ -521,7 +521,7 @@ public partial class HomePage : Page
             && el.DataContext is TodoItem item
             && Application.Current is App app)
         {
-            app.ShowTodoInStickyNote(item.Title);
+            app.ShowTodoInStickyNote(item);
         }
     }
 

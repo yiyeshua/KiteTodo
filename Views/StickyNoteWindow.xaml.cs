@@ -4,7 +4,8 @@
 // 定位：像 Windows 便笺一样，就是一张贴在桌面上的可编辑纸条。
 //   · 窗口里只有纯文本随手记，磁盘上是真实 .txt，防抖自动保存；
 //   · 「转待办」是单向的：把没做完的内容按行加入今日待办，原文已转行会移除；
-//   · 主窗口右键单条待办「显示为便笺」时，把那一条贴进这张纸（AppendTodoToNote）；
+//   · 主窗口右键单条待办「显示为便笺」时，把那一条连同详细内容、子任务清单
+//     一起贴进这张纸（AppendTodoToNote）；转待办时整块还原成同一条待办；
 //   · 不读取、不展示、不同步待办列表，两个模块互不映射。
 // ============================================================================
 
@@ -132,31 +133,36 @@ public partial class StickyNoteWindow : Window
 
     /// <summary>
     /// 把主窗口里选中的单条待办贴进便笺（手动、单条、单向）。
-    /// 用「☐ 」开头便于一眼看出这是一条待办，转待办时会自动去掉这个前缀。
+    /// 标题用「☐ 」开头便于一眼看出这是一条待办；详细内容和子任务清单
+    /// 以两个空格缩进续行跟在后面，转待办时会还原成同一条待办的内容，
+    /// 不会被拆成多条待办。
     /// </summary>
-    public void AppendTodoToNote(string title)
+    public void AppendTodoToNote(TodoItem item)
     {
-        if (string.IsNullOrWhiteSpace(title))
+        var title = (item.Title ?? string.Empty).Trim();
+        if (title.Length == 0)
             return;
 
-        var line = "☐ " + title.Trim();
+        // 文本格式由服务层统一生成，保证「贴入」与「转待办」用的是同一套约定
+        var snippet = StickyNoteService.BuildTodoSnippet(item);
+        var pastedTitle = StickyNoteService.PastedTitlePrefix + title;
         var current = NoteTextBox.Text ?? string.Empty;
         var alreadyPasted = current
             .Replace("\r\n", "\n")
             .Split('\n')
-            .Any(l => l.Trim() == line);
+            .Any(l => l.Trim() == pastedTitle);
 
         if (!alreadyPasted)
         {
             var updated = current.Length == 0
-                ? line
-                : current.TrimEnd('\r', '\n') + "\n" + line;
+                ? snippet
+                : current.TrimEnd('\r', '\n') + "\n" + snippet;
 
             _suppressTextChanged = true;
             NoteTextBox.Text = updated;
             _suppressTextChanged = false;
             SaveTextNow();
-            SaveHint.Text = "已贴入 1 条待办";
+            SaveHint.Text = "已贴入 1 条待办（含详细内容）";
         }
 
         NoteTextBox.CaretIndex = (NoteTextBox.Text ?? string.Empty).Length;
@@ -254,6 +260,8 @@ public partial class StickyNoteWindow : Window
                 "没有需要转的内容。\n\n" +
                 "便笺里一行写一件事，点「转待办」就会按行加入今日待办；\n" +
                 "也可以先选中几行，只转选中的部分。\n" +
+                "「显示为便笺」贴进来的待办是「☐ 标题 + 缩进的详细内容」，\n" +
+                "会整体还原成一条待办（含详细内容和子任务清单），不会拆成多条。\n" +
                 "已转成待办的行会从便笺移除，已存在同名今日待办会自动跳过，不会重复添加。",
                 "桌面便笺", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
