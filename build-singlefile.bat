@@ -57,19 +57,14 @@ if not exist "%BUILD_PUBLISH_DIR%\KiteTodo.exe" (
     exit /b 1
 )
 
-echo [4/4] Copying single-file executable and optional runtime pack...
+echo [4/4] Copying single-file executable...
 copy /y "%BUILD_PUBLISH_DIR%\KiteTodo.exe" "%BUILD_OUTPUT_EXE%" >nul
-if exist "%BUILD_PUBLISH_DIR%\libvlc-win-x64.zip" (
-    copy /y "%BUILD_PUBLISH_DIR%\libvlc-win-x64.zip" "%ROOT%libvlc-win-x64.zip" >nul
-    echo Runtime pack : %ROOT%libvlc-win-x64.zip
-) else (
-    echo [WARN] libvlc-win-x64.zip not found; network radio will be unavailable.
-)
 
 echo.
 echo Single-file build finished.
 echo Output EXE : %BUILD_OUTPUT_EXE%
-echo Optional   : libvlc-win-x64.zip ^(network radio only, can be deleted^)
+echo All runtimes ^(.NET / AINote frontend / libvlc^) are embedded.
+echo Send ONLY this one file - no extra zip or installer needed.
 echo.
 
 if "%SHOULD_LAUNCH%"=="1" (

@@ -35,12 +35,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 网络电台运行库改为外置压缩包：不再嵌入主 DLL，避免单文件 exe 平白增加 46MB（zip 已压缩，二次压缩无效） -->
-    <Content Include="$(EmbeddedLibVlcArchive)">
-      <Link>libvlc-win-x64.zip</Link>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
-    </Content>
+    <!-- 网络电台运行库重新嵌入主 DLL：分发时只需要一个 exe，不再额外附 zip / 安装包。
+         运行时由 NoiseAndRadioToolView.TryExtractEmbeddedLibVlcRuntime() 从嵌入资源
+         KiteTodo.libvlc-win-x64.zip 解压到 %LOCALAPPDATA%\KiteTodo\RuntimeCache。
+         代价是 exe 从约 79MB 增至约 123MB（zip 已压缩，二次压缩几乎无收益）。 -->
+    <EmbeddedResource Include="$(EmbeddedLibVlcArchive)" LogicalName="KiteTodo.libvlc-win-x64.zip" />
     <Content Include="$(VideoLanLibVlcWindowsPackagePath)\build\x64\libvlc.dll">
       <Link>libvlc\win-x64\libvlc.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

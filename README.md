@@ -192,7 +192,7 @@ View (XAML) ←→ ViewModel ([ObservableProperty]) ←→ Service → DatabaseS
 3. **AINote 前端更新**：在 AINote 目录 `npm run build` → 复制 `dist/*` 到 `Resources/NoteApp/` → 修改 `index.html` 为相对路径并添加 `webview-bridge.js` 引用 → 重新发布
 4. **单文件发布**：AINote 前端资源以嵌入 ZIP 打进 exe，运行时解压到 `NoteAppCache`；`IncludeNativeLibrariesForSelfExtract` 必须开启
 5. **数据备份**：导出页面提供完整备份（JSON）+ 笔记本目录备份 + 旧笔记一键迁移；轻量笔记与桌面便签文本随 JSON 备份一起导出，恢复时采用合并策略、不覆盖本机已有内容
-6. **LibVLC 外置**：网络电台运行库已从嵌入资源改为 exe 旁的 `libvlc-win-x64.zip`（可选分发），首次播放电台时解压到 `RuntimeCache`；不用网络电台可以不带这个 zip，exe 体积约 79MB 且功能不受影响
+6. **全内嵌单文件**：.NET 8 运行时、AINote 前端、libvlc 电台运行库全部打进一个 exe（约 123MB），**转发时只需要这一个文件**，不需要附 zip 或安装包；首次打开网络电台时会从嵌入资源解压到 `RuntimeCache`，首次会慢几秒。唯一的外部依赖是系统自带的 **WebView2 Runtime**（笔记本 Pro / MD阅读 / 环境音 / 手绘白板需要，Win10/11 通常随 Edge 预装，精简系统需另装 Evergreen Runtime）
 7. **两条线合并**：本版本同时包含 GitHub dev 的「笔记本 Pro（AINote）」与本地分支的「轻量笔记 / 桌面便签 / 打包瘦身」，导航中旧「记事本」「MD阅读」也一并保留
 
 ---
@@ -217,7 +217,6 @@ dotnet publish -c Release -r win-x64 --self-contained true \
   -p:EnableCompressionInSingleFile=true \
   -p:DebugType=none -p:DebugSymbols=false
 # 产物：bin\Release\net8.0-windows10.0.17763.0\win-x64\publish\KiteTodo.exe
-# 分发时把 publish 目录下的 KiteTodo.exe 与 libvlc-win-x64.zip 一起复制；
-# 后者仅网络电台需要，不用电台可只发 exe。
-# 也可直接运行根目录的 build-singlefile.bat（会自动复制两份产物到根目录）。
+# 只需分发 publish 目录下的 KiteTodo.exe：单文件已内嵌全部运行库。
+# 也可直接运行根目录的 build-singlefile.bat（会自动把 exe 复制到根目录）。
 ```

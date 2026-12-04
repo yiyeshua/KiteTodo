@@ -161,10 +161,36 @@ public class NoteAppBridgeService
             foreach (var p in arr.EnumerateArray())
                 paths.Add(p.GetString() ?? "");
         }
-        // Simple path joining with normalization
-        var joined = string.Join("/", paths).Replace('\\', '/');
-        while (joined.Contains("//")) joined = joined.Replace("//", "/");
-        return joined;
+
+        // 与 Rust std::path::Path::join / Tauri plugin:path|join 的语义保持一致：
+        // 遇到绝对路径组件时丢弃此前累积的前缀，从该组件重新开始。
+        //
+        // 旧实现只是把 paths 用 "/" 拼起来，当前端把「已是绝对路径」的笔记路径
+        // 再交给 join(storageDir, path) 时，会拼出 storageDir/C:/.../xxx.md 这种
+        // 非法路径，导致 write_note 抛异常（Ctrl+S 保存失败）或写到错误位置
+        // （再次打开读到的是正确路径，于是内容"消失了"）。独立 AINote 用 Rust
+        // 后端没有这个问题，所以只有嵌进 KiteTodo 后才暴露。
+        var result = string.Empty;
+        foreach (var raw in paths)
+        {
+            if (string.IsNullOrEmpty(raw))
+                continue;
+
+            var part = raw.Replace('\\', '/');
+            if (Path.IsPathRooted(part) || (part.Length >= 2 && char.IsLetter(part[0]) && part[1] == ':'))
+            {
+                result = part;
+                continue;
+            }
+
+            result = string.IsNullOrEmpty(result)
+                ? part
+                : result.TrimEnd('/') + "/" + part.TrimStart('/');
+        }
+
+        while (result.Contains("//"))
+            result = result.Replace("//", "/");
+        return result;
     }
 
     private static string PathDirname(JsonElement args)

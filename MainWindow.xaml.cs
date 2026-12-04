@@ -85,4 +85,14 @@ public partial class MainWindow : FluentWindow
     {
         NavView.Navigate(pageType);
     }
+
+    /// <summary>
+    /// 侧边栏「桌面便笺」入口：便笺是独立置顶窗口，不是导航页面，
+    /// 点击只切换窗口显示，与托盘菜单/设置页的开关等价。
+    /// </summary>
+    private void OnToggleStickyNote(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app)
+            app.ToggleStickyNote();
+    }
 }
