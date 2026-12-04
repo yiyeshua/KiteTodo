@@ -65,6 +65,10 @@ public partial class App : Application
             // Initialize database
             _ = DatabaseService.Instance;
 
+            // 一次性迁移：旧「记事本」(LiteDB notes) -> 「轻量笔记」(QuickNotes/*.txt)
+            // 迁移服务内部有幂等标记，重复启动不会重复生成文件，失败也不影响启动。
+            _ = new LegacyNoteMigrationService().MigrateIfNeeded();
+
             // Apply saved theme
             var settings = DatabaseService.Instance.GetSettings();
             ApplyTheme(settings.ThemeMode);

@@ -12,13 +12,13 @@
 | **月度总览** | 日历网格展示整月待办概览，实时显示每日完成率，点击某天查看详情 |
 | **事项池** | 待排期事项缓冲区，支持待处理/等待他人/已排期三种状态，可与待办双向转换 |
 | **专注计时** | 番茄钟（25分钟专注+5分钟休息），支持暂停/继续/取消、绑定待办、心情打卡、历史记录 |
-| **全局搜索** | 跨待办、事项池、旧笔记、轻量笔记、笔记本 Pro 搜索，点击结果跳转到对应页面并定位 |
+| **全局搜索** | 跨待办、事项池、笔记（轻量笔记）、笔记本 Pro 搜索，点击结果跳转到对应页面并定位 |
 | **流程设计** | 流程图绘制工具，支持节点拖拽、连线、导出图片，保存到数据库或文件 |
 | **工具集合** | 位值计算器、二维码助手、网络电台、文件摘要校验、导航大全、环境音、手绘白板 |
 | **笔记本** | 基于 AINote 集成，CodeMirror 6 编辑器，Markdown/纯文本双模式，文件树管理，多标签页，模板系统，AI 辅助写作（数据目录 `notes\`） |
-| **轻量笔记** | 独立的纯 `.txt` 文件笔记：多级文件夹目录树 + 文档子文档 + 多标签编辑 + 2 秒防抖自动保存；转待办/事项池、清单批量提取、回收站、外部修改保护（数据目录 `QuickNotes\`） |
+| **轻量笔记** | 统一的纯 `.txt` 文件笔记：多级文件夹目录树 + 文档子文档 + 多标签编辑 + 2 秒防抖自动保存；行号栏、当前行高亮、A-/A+ 字号、自动换行开关；转待办/事项池、清单批量提取、回收站、外部修改保护（数据目录 `QuickNotes\`）。早期 LiteDB 旧记事本的数据在启动时自动迁移到这里 |
 | **桌面便签** | 类似 Windows 便笺的纯文本小窗：无边框置顶、可拖动缩放、位置大小记忆、自动保存；随手记按行「转待办」，主窗口右键单条待办「显示为便笺」会把标题、详细内容、子任务一起贴进来 |
-| **旧记事本 / MD阅读** | 早期版本保留：LiteDB 记事本（行号、字号、自动换行、转待办）与 WebView2 Markdown 阅读器，旧笔记数据仍在 `kitetodo.db` |
+| **MD阅读** | WebView2 Markdown 阅读器 |
 | **数据导出** | 待办导出 Markdown/纯文本，JSON 完整备份（含轻量笔记与便笺文本）、笔记本 Pro 目录备份/恢复、旧笔记一键迁移 |
 | **设置** | 主题切换（浅色/深色）、番茄钟时长、自定义标签、AI 配置、桌面便签开关与置顶 |
 | **系统托盘** | 关闭窗口最小化到托盘，左键恢复，右键菜单（显示主窗口/随机电台/浮标/显示隐藏桌面便签/退出） |
@@ -97,7 +97,7 @@ KiteTodo/
 │   ├── PomodoroViewModel.cs         # 番茄钟（静态单例）
 │   ├── ExportViewModel.cs           # 数据导出
 │   ├── SettingsViewModel.cs         # 设置
-│   ├── NotebookViewModel.cs         # 旧记事本
+│   ├── QuickNoteViewModel.cs        # 轻量笔记（统一笔记）
 │   └── NotebookProViewModel.cs      # 🆕 笔记本 Pro
 │
 ├── Views/Pages/                     # 导航页面
@@ -172,7 +172,7 @@ View (XAML) ←→ ViewModel ([ObservableProperty]) ←→ Service → DatabaseS
 | 数据类型 | 存储方式 | 路径 |
 |---------|---------|------|
 | 待办/事项池/番茄钟/流程图/设置 | LiteDB | `%LOCALAPPDATA%\KiteTodo\kitetodo.db` |
-| 旧记事本（早期版本） | LiteDB `notes` 集合 | `%LOCALAPPDATA%\KiteTodo\kitetodo.db` |
+| 旧记事本遗留数据（仅供迁移/回滚，界面不再展示） | LiteDB `notes` 集合 | `%LOCALAPPDATA%\KiteTodo\kitetodo.db` |
 | 笔记本 Pro（.md/.txt 文件） | 文件系统 | `%LOCALAPPDATA%\KiteTodo\notes\` |
 | 笔记本标签/配置/最近访问 | JSON 文件 | `notes\.kite-tags.json` 等 |
 | AINote 前端缓存 | ZIP 解压 | `%LOCALAPPDATA%\KiteTodo\NoteAppCache\` |
@@ -181,7 +181,7 @@ View (XAML) ←→ ViewModel ([ObservableProperty]) ←→ Service → DatabaseS
 | 桌面便签随手记 | 单个 txt | `%LOCALAPPDATA%\KiteTodo\StickyNote\sticky.txt` |
 | LibVLC 运行时 | ZIP 解压 | `%LOCALAPPDATA%\KiteTodo\RuntimeCache\libvlc\` |
 
-> 三套笔记（笔记本 Pro / 轻量笔记 / 旧记事本）数据目录互相独立，不会互相覆盖，可同时保留、按习惯选用。
+> 两套笔记（笔记本 Pro / 轻量笔记）数据目录互相独立，不会互相覆盖。旧「记事本」已合并进轻量笔记：首次启动时把 LiteDB `notes` 集合一次性迁成 `QuickNotes\` 下的 `.txt`（标题写进正文首行、父子层级映射为子文档、不覆盖已有文件），原 LiteDB 数据保留以便回滚，旧备份恢复时也会自动转换。
 
 ---
 
@@ -191,9 +191,9 @@ View (XAML) ←→ ViewModel ([ObservableProperty]) ←→ Service → DatabaseS
 2. **LibVLC** 首次使用前需先解压运行时到本地缓存目录
 3. **AINote 前端更新**：在 AINote 目录 `npm run build` → 复制 `dist/*` 到 `Resources/NoteApp/` → 修改 `index.html` 为相对路径并添加 `webview-bridge.js` 引用 → 重新发布
 4. **单文件发布**：AINote 前端资源以嵌入 ZIP 打进 exe，运行时解压到 `NoteAppCache`；`IncludeNativeLibrariesForSelfExtract` 必须开启
-5. **数据备份**：导出页面提供完整备份（JSON）+ 笔记本目录备份 + 旧笔记一键迁移；轻量笔记与桌面便签文本随 JSON 备份一起导出，恢复时采用合并策略、不覆盖本机已有内容
+5. **数据备份**：导出页面提供完整备份（JSON）+ 笔记本目录备份；轻量笔记与桌面便签文本随 JSON 备份一起导出，恢复时采用合并策略、不覆盖本机已有内容；旧备份中的 `Notes` 字段会在恢复时自动转成轻量笔记
 6. **全内嵌单文件**：.NET 8 运行时、AINote 前端、libvlc 电台运行库全部打进一个 exe（约 123MB），**转发时只需要这一个文件**，不需要附 zip 或安装包；首次打开网络电台时会从嵌入资源解压到 `RuntimeCache`，首次会慢几秒。唯一的外部依赖是系统自带的 **WebView2 Runtime**（笔记本 Pro / MD阅读 / 环境音 / 手绘白板需要，Win10/11 通常随 Edge 预装，精简系统需另装 Evergreen Runtime）
-7. **两条线合并**：本版本同时包含 GitHub dev 的「笔记本 Pro（AINote）」与本地分支的「轻量笔记 / 桌面便签 / 打包瘦身」，导航中旧「记事本」「MD阅读」也一并保留
+7. **两条线合并 + 笔记收敛**：本版本包含 GitHub dev 的「笔记本 Pro（AINote）」与本地分支的「轻量笔记 / 桌面便签 / 打包瘦身」；旧 LiteDB「记事本」已合并进轻量笔记（含行号/字号/换行编辑器能力），导航只保留轻量笔记与 MD阅读
 
 ---
 

@@ -4,6 +4,7 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:models="clr-namespace:KiteTodo.Models"
       xmlns:converters="clr-namespace:KiteTodo.Converters"
+      xmlns:controls="clr-namespace:KiteTodo.Controls"
       Title="轻量笔记"
       Language="zh-CN"
       PreviewKeyDown="OnPagePreviewKeyDown">
@@ -59,9 +60,20 @@
                                Icon="{ui:SymbolIcon ClipboardTaskListLtr24}"/>
                 </WrapPanel>
 
-                <ui:Button DockPanel.Dock="Right" Content="刷新目录"
-                           Appearance="Secondary" Click="OnRefreshClick"
-                           Icon="{ui:SymbolIcon ArrowClockwise24}"/>
+                <!-- 编辑器显示设置：字号与自动换行，作用于所有标签页 -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                            Margin="0,0,10,0">
+                    <ui:Button Content="A-" Appearance="Secondary" Padding="9,4" Margin="0,0,4,0"
+                               Click="OnDecreaseFontSize" ToolTip="缩小字号"/>
+                    <ui:Button Content="A+" Appearance="Secondary" Padding="9,4" Margin="0,0,10,0"
+                               Click="OnIncreaseFontSize" ToolTip="放大字号"/>
+                    <CheckBox x:Name="AutoWrapToggle" Content="自动换行" IsChecked="True"
+                              VerticalAlignment="Center" Margin="0,0,10,0"
+                              Checked="OnAutoWrapChanged" Unchecked="OnAutoWrapChanged"/>
+                    <ui:Button Content="刷新目录" Appearance="Secondary"
+                               Click="OnRefreshClick"
+                               Icon="{ui:SymbolIcon ArrowClockwise24}"/>
+                </StackPanel>
             </DockPanel>
         </Border>
 
@@ -183,18 +195,60 @@
                         </TabControl.ItemContainerStyle>
                         <TabControl.ContentTemplate>
                             <DataTemplate>
-                                <TextBox Text="{Binding Content, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                         AcceptsReturn="True" AcceptsTab="True"
-                                         TextWrapping="Wrap"
-                                         FontFamily="Consolas" FontSize="14"
-                                         Padding="12,10"
-                                         BorderThickness="0"
-                                         Background="Transparent"
-                                         Foreground="{DynamicResource CustomFg}"
-                                         CaretBrush="{DynamicResource CustomFg}"
-                                         HorizontalScrollBarVisibility="Auto"
-                                         VerticalScrollBarVisibility="Auto"
-                                         TextChanged="OnEditorTextChanged"/>
+                                <!-- 每个标签页一套：行号栏 + 当前行高亮 + 编辑器。
+                                     DataTemplate 内不能用 x:Name 直接从后台访问，事件里靠 sender
+                                     向上找同一个 Grid 中的兄弟控件。 -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0"
+                                            BorderThickness="0,0,1,0"
+                                            BorderBrush="{DynamicResource CustomSubtleBorder}"
+                                            Background="#12000000">
+                                        <controls:LineNumberGutter
+                                                   IsHitTestVisible="False" Focusable="False"
+                                                   Background="Transparent"
+                                                   Foreground="{DynamicResource CustomFgSecondary}"
+                                                   FontFamily="Consolas" FontSize="14"
+                                                   Padding="8,10,6,10"
+                                                   LineCount="1" LineHeight="20"
+                                                   EditorPaddingTop="10"/>
+                                    </Border>
+
+                                    <controls:CurrentLineHighlightLayer
+                                                   Grid.Column="1"
+                                                   Background="#33FFD54F"
+                                                   BorderBrush="#55E0B400"
+                                                   BorderThickness="1"
+                                                   IsHitTestVisible="False" Focusable="False"
+                                                   Panel.ZIndex="2"/>
+
+                                    <TextBox Text="{Binding Content, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Grid.Column="1"
+                                             AcceptsReturn="True" AcceptsTab="True"
+                                             TextWrapping="Wrap"
+                                             FontFamily="Consolas" FontSize="14"
+                                             Padding="12,10"
+                                             BorderThickness="0"
+                                             Background="Transparent"
+                                             Foreground="{DynamicResource CustomFg}"
+                                             CaretBrush="{DynamicResource CustomFg}"
+                                             HorizontalScrollBarVisibility="Auto"
+                                             VerticalScrollBarVisibility="Auto"
+                                             Panel.ZIndex="1"
+                                             TextChanged="OnEditorTextChanged"
+                                             Loaded="OnNoteEditorLoaded"
+                                             SizeChanged="OnNoteEditorSizeChanged"
+                                             SelectionChanged="OnNoteEditorSelectionChanged"
+                                             PreviewMouseWheel="OnNoteEditorPreviewMouseWheel"
+                                             PreviewMouseLeftButtonUp="OnNoteEditorPointerChanged"
+                                             PreviewMouseLeftButtonDown="OnNoteEditorPointerChanged"
+                                             KeyUp="OnNoteEditorKeyUp"
+                                             GotKeyboardFocus="OnNoteEditorGotKeyboardFocus"/>
+                                </Grid>
                             </DataTemplate>
                         </TabControl.ContentTemplate>
                     </TabControl>

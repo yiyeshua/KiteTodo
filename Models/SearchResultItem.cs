@@ -4,8 +4,7 @@ public enum SearchTargetType
 {
     Todo,
     Backlog,
-    Note,
-    /// <summary>轻量笔记（磁盘上的纯 txt 文件）</summary>
+    /// <summary>笔记（磁盘上的纯 txt 文件，旧 LiteDB 记事本已迁移至此）</summary>
     QuickNote
 }
 

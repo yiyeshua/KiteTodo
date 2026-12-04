@@ -6,7 +6,6 @@ public class SearchService
 {
     private readonly TodoService _todoService = new();
     private readonly BacklogService _backlogService = new();
-    private readonly NoteService _noteService = new();
     private readonly QuickNoteService _quickNoteService = new();
 
     public List<SearchResultItem> Search(string keyword)
@@ -37,15 +36,8 @@ public class SearchService
             MetaText = item.StatusText
         }));
 
-        results.AddRange(_noteService.Search(keyword).Select(item => new SearchResultItem
-        {
-            TargetType = SearchTargetType.Note,
-            Id = item.Id,
-            Section = "记事本",
-            Title = item.Title,
-            Description = item.Content,
-            MetaText = $"更新于 {item.UpdatedAt:yyyy-MM-dd HH:mm}"
-        }));
+        // 旧「记事本」数据已迁移为轻量笔记的 .txt（标题写进正文首行），
+        // 因此不再单独搜索 LiteDB notes 集合，统一由下面的轻量笔记扫描覆盖。
 
         // 轻量笔记是磁盘上的纯 txt，不在 LiteDB 里，单独扫描
         foreach (var hit in _quickNoteService.Search(keyword))

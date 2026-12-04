@@ -69,12 +69,7 @@
                         <ui:SymbolIcon Symbol="Document24"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <!-- 合并时恢复：GitHub dev 曾移除这两项，按「两条线功能都留」保留旧页面入口 -->
-                <ui:NavigationViewItem Content="记事本" TargetPageType="{x:Type pages:NotebookPage}">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="NoteEdit24"/>
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
+                <!-- 旧「记事本」已合并进轻量笔记，LiteDB 数据启动时自动迁移为 .txt -->
                 <ui:NavigationViewItem Content="MD阅读" TargetPageType="{x:Type pages:MarkdownReaderPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="BookOpen24"/>

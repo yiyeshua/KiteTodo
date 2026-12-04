@@ -86,6 +86,12 @@ public class BackupService
             foreach (var item in data.Notes)
                 _db.Notes.Insert(item);
 
+            // 旧备份里的 Notes（LiteDB 旧记事本）现在统一转成轻量笔记的 .txt，
+            // 否则恢复后旧笔记在界面上无处可见。保留 LiteDB 数据便于回滚。
+            var legacyMigration = data.Notes.Count > 0
+                ? new LegacyNoteMigrationService().MigrateNotes(data.Notes)
+                : new LegacyMigrationStats();
+
             _db.Pomodoros.DeleteAll();
             foreach (var item in data.Pomodoros)
                 _db.Pomodoros.Insert(item);
@@ -142,6 +148,11 @@ public class BackupService
                 msg += $"\n轻量笔记：新增 {quickNoteStats.Added} 篇，跳过 {quickNoteStats.Skipped} 篇，" +
                        $"冲突另存 {quickNoteStats.Conflict} 篇（本机原有文件未被删除）。";
             }
+
+            if (legacyMigration.Migrated > 0)
+                msg += $"\n旧版记事本笔记已迁移为轻量笔记：{legacyMigration.Migrated} 篇" +
+                       (legacyMigration.Skipped > 0 ? $"（跳过 {legacyMigration.Skipped} 篇）" : "") +
+                       "。";
 
             if (stickyRestored)
                 msg += "\n桌面便签随手记已追加合并（本机原文保留）。";

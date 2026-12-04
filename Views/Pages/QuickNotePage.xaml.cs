@@ -19,6 +19,7 @@ using KiteTodo.Models;
 using KiteTodo.Services;
 using KiteTodo.Views;
 using KiteTodo.ViewModels;
+using KiteTodo.Controls;
 
 namespace KiteTodo.Views.Pages;
 
@@ -38,6 +39,15 @@ public partial class QuickNotePage : Page
     private readonly QuickNoteConvertService _convertService = new();
     private readonly DispatcherTimer _autoSaveTimer;
     private bool _syncingTreeSelection;
+
+    // ===== 编辑器显示设置（页面级，作用于所有标签）=====
+    private const double MinEditorFontSize = 12;
+    private const double MaxEditorFontSize = 24;
+    private const double EditorFontStep = 1;
+    private const double CurrentLineMinHeight = 18;
+    private double _editorFontSize = 14;
+    private bool _editorVisualRefreshQueued;
+    private bool _lineNumberRefreshPending;
 
     private enum ConvertAction { Todo, Backlog, Checklist }
 
@@ -85,7 +95,7 @@ public partial class QuickNotePage : Page
 
     /// <summary>
     /// 处理从全局搜索跳转过来的请求：打开对应 txt，并选中关键词所在位置。
-    /// 请求放在 Loaded 阶段消费，和 NotebookPage 的搜索跳转保持一致。
+    /// 请求放在 Loaded 阶段消费，与其他页面的搜索跳转保持一致。
     /// </summary>
     private void ApplySearchNavigationRequest()
     {
@@ -263,6 +273,215 @@ public partial class QuickNotePage : Page
         // 文本内容已通过双向绑定实时同步到 QuickNoteTab.Content，
         // 脏状态由 OnContentChanged 与已保存快照比较后自动维护。
         ScheduleAutoSave();
+        QueueEditorVisualRefresh(true);
+    }
+
+    // ===== 编辑器：行号 / 当前行高亮 / 字号 / 自动换行 =====
+    // 每个标签页由 DataTemplate 生成一套独立控件，事件里通过 sender(TextBox)
+    // 找到同一个 Grid 中的 LineNumberGutter 与 CurrentLineHighlightLayer。
+
+    private void OnDecreaseFontSize(object sender, RoutedEventArgs e) => SetEditorFontSize(_editorFontSize - EditorFontStep);
+
+    private void OnIncreaseFontSize(object sender, RoutedEventArgs e) => SetEditorFontSize(_editorFontSize + EditorFontStep);
+
+    private void SetEditorFontSize(double size)
+    {
+        _editorFontSize = Math.Max(MinEditorFontSize, Math.Min(MaxEditorFontSize, size));
+
+        // 字号是页面级设置，遍历所有已生成的编辑器同步应用
+        foreach (var editor in FindDescendants<TextBox>(NoteTabs))
+        {
+            ApplyEditorFontSize(editor);
+        }
+        QueueEditorVisualRefresh(true);
+    }
+
+    private void ApplyEditorFontSize(TextBox editor)
+    {
+        editor.FontSize = _editorFontSize;
+        var gutter = FindSibling<LineNumberGutter>(editor);
+        if (gutter != null)
+        {
+            gutter.FontSize = _editorFontSize;
+            gutter.LineHeight = GetEditorLineHeight();
+            gutter.EditorPaddingTop = editor.Padding.Top;
+        }
+    }
+
+    private double GetEditorLineHeight() => Math.Max(CurrentLineMinHeight, _editorFontSize * 1.45);
+
+    private void OnAutoWrapChanged(object sender, RoutedEventArgs e)
+    {
+        var wrapped = AutoWrapToggle.IsChecked != false;
+        foreach (var editor in FindDescendants<TextBox>(NoteTabs))
+        {
+            editor.TextWrapping = wrapped ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            editor.HorizontalScrollBarVisibility = wrapped ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        }
+        QueueEditorVisualRefresh(true);
+    }
+
+    private void OnNoteEditorLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox editor)
+            return;
+
+        var scroll = FindDescendant<ScrollViewer>(editor);
+        if (scroll != null)
+        {
+            scroll.ScrollChanged -= OnEditorScrollChanged;
+            scroll.ScrollChanged += OnEditorScrollChanged;
+        }
+
+        ApplyEditorFontSize(editor);
+        // 新建标签时同步当前自动换行状态
+        editor.TextWrapping = AutoWrapToggle.IsChecked != false ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        QueueEditorVisualRefresh(true);
+    }
+
+    private void OnNoteEditorSizeChanged(object sender, SizeChangedEventArgs e) => QueueEditorVisualRefresh(true);
+
+    private void OnNoteEditorSelectionChanged(object sender, RoutedEventArgs e) => QueueEditorVisualRefresh(false);
+
+    private void OnNoteEditorPointerChanged(object sender, MouseButtonEventArgs e) => QueueEditorVisualRefresh(false);
+
+    private void OnNoteEditorKeyUp(object sender, KeyEventArgs e) => QueueEditorVisualRefresh(false);
+
+    private void OnNoteEditorGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => QueueEditorVisualRefresh(false);
+
+    private void OnNoteEditorPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // Ctrl + 滚轮改字号，和旧记事本一致
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            return;
+
+        SetEditorFontSize(_editorFontSize + (e.Delta > 0 ? EditorFontStep : -EditorFontStep));
+        e.Handled = true;
+    }
+
+    private void OnEditorScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        // sender 是编辑器内部的 ScrollViewer，向上找到它所属的 TextBox
+        var editor = FindAncestor<TextBox>(sender as DependencyObject);
+        if (editor == null)
+            return;
+
+        var gutter = FindSibling<LineNumberGutter>(editor);
+        if (gutter != null)
+            gutter.VerticalOffset = e.VerticalOffset;
+
+        QueueEditorVisualRefresh(false);
+    }
+
+    private void QueueEditorVisualRefresh(bool refreshLineNumbers)
+    {
+        _lineNumberRefreshPending |= refreshLineNumbers;
+        if (_editorVisualRefreshQueued)
+            return;
+
+        _editorVisualRefreshQueued = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _editorVisualRefreshQueued = false;
+
+            if (_lineNumberRefreshPending)
+            {
+                _lineNumberRefreshPending = false;
+                RefreshLineNumbers();
+            }
+
+            UpdateCurrentLineHighlight();
+        }, DispatcherPriority.Background);
+    }
+
+    private void RefreshLineNumbers()
+    {
+        foreach (var editor in FindDescendants<TextBox>(NoteTabs))
+        {
+            var gutter = FindSibling<LineNumberGutter>(editor);
+            if (gutter == null)
+                continue;
+
+            gutter.LineCount = Math.Max(1, editor.LineCount);
+            gutter.LineHeight = GetEditorLineHeight();
+            gutter.EditorPaddingTop = editor.Padding.Top;
+            var scroll = FindDescendant<ScrollViewer>(editor);
+            gutter.VerticalOffset = scroll?.VerticalOffset ?? 0;
+        }
+    }
+
+    private void UpdateCurrentLineHighlight()
+    {
+        // 只更新当前活跃标签的编辑器，避免多个标签同时高亮
+        var editor = FindDescendant<TextBox>(NoteTabs);
+        if (editor == null || !editor.IsLoaded)
+            return;
+
+        var highlight = FindSibling<CurrentLineHighlightLayer>(editor);
+        if (highlight == null)
+            return;
+
+        var lineIndex = editor.GetLineIndexFromCharacterIndex(editor.CaretIndex);
+        if (lineIndex < 0)
+        {
+            highlight.IsHighlightVisible = false;
+            return;
+        }
+
+        var caretIndex = editor.CaretIndex;
+        var rect = editor.GetRectFromCharacterIndex(caretIndex, true);
+        if (rect.IsEmpty)
+            rect = editor.GetRectFromCharacterIndex(caretIndex, false);
+        if (rect.IsEmpty)
+            rect = editor.GetRectFromCharacterIndex(editor.GetCharacterIndexFromLineIndex(lineIndex), false);
+        if (rect.IsEmpty && caretIndex > 0)
+            rect = editor.GetRectFromCharacterIndex(caretIndex - 1, true);
+        if (rect.IsEmpty)
+        {
+            var fallbackTop = editor.Padding.Top + lineIndex * GetEditorLineHeight();
+            rect = new Rect(0, fallbackTop, Math.Max(0, editor.ActualWidth), GetEditorLineHeight());
+        }
+
+        highlight.HighlightTop = Math.Max(0, rect.Top);
+        highlight.HighlightHeight = Math.Max(CurrentLineMinHeight, rect.Height);
+        highlight.IsHighlightVisible = true;
+    }
+
+    /// <summary>从控件向上找同一 DataTemplate 容器里的兄弟控件</summary>
+    private static T? FindSibling<T>(DependencyObject control) where T : DependencyObject
+    {
+        var parent = VisualTreeHelper.GetParent(control);
+        if (parent == null)
+            return null;
+        return FindDescendant<T>(parent);
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? control) where T : DependencyObject
+    {
+        while (control != null)
+        {
+            if (control is T match)
+                return match;
+            control = VisualTreeHelper.GetParent(control);
+        }
+        return null;
+    }
+
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        var result = new List<T>();
+        CollectDescendants(root, result);
+        return result;
+    }
+
+    private static void CollectDescendants<T>(DependencyObject root, ICollection<T> output) where T : DependencyObject
+    {
+        if (root is T match)
+            output.Add(match);
+
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+            CollectDescendants(VisualTreeHelper.GetChild(root, i), output);
     }
 
     // ===== 树操作 =====
