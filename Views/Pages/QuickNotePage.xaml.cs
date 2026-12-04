@@ -68,6 +68,9 @@ public partial class QuickNotePage : Page
                 NavigationService.Navigating -= OnNavigationServiceNavigating;
                 NavigationService.Navigating += OnNavigationServiceNavigating;
             }
+            // XAML 解析阶段 IsChecked=True 触发的 Checked 事件会被忽略（此时 NoteTabs 尚未赋值），
+            // 这里在页面真正加载后补一次，保证初始自动换行状态应用到编辑器。
+            ApplyAutoWrap();
             ExpandAllTreeItems();
             ApplySearchNavigationRequest();
         };
@@ -151,8 +154,10 @@ public partial class QuickNotePage : Page
     }
 
     /// <summary>在可视树中查找指定类型的第一个后代控件</summary>
-    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    private static T? FindDescendant<T>(DependencyObject? root) where T : DependencyObject
     {
+        if (root == null)
+            return null;
         if (root is T match)
             return match;
 
@@ -312,6 +317,20 @@ public partial class QuickNotePage : Page
 
     private void OnAutoWrapChanged(object sender, RoutedEventArgs e)
     {
+        // CheckBox 的 IsChecked 在 XAML 解析阶段就会被设置，从而触发 Checked 事件；
+        // 那时 InitializeComponent 尚未完成，NoteTabs 仍是 null。忽略这次回调，
+        // 真正的初始状态在页面 Loaded 后由 ApplyAutoWrap() 统一应用。
+        if (NoteTabs == null)
+            return;
+
+        ApplyAutoWrap();
+    }
+
+    private void ApplyAutoWrap()
+    {
+        if (NoteTabs == null || AutoWrapToggle == null)
+            return;
+
         var wrapped = AutoWrapToggle.IsChecked != false;
         foreach (var editor in FindDescendants<TextBox>(NoteTabs))
         {
@@ -467,15 +486,20 @@ public partial class QuickNotePage : Page
         return null;
     }
 
-    private static IEnumerable<T> FindDescendants<T>(DependencyObject root) where T : DependencyObject
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject? root) where T : DependencyObject
     {
         var result = new List<T>();
         CollectDescendants(root, result);
         return result;
     }
 
-    private static void CollectDescendants<T>(DependencyObject root, ICollection<T> output) where T : DependencyObject
+    private static void CollectDescendants<T>(DependencyObject? root, ICollection<T> output) where T : DependencyObject
     {
+        // 页面尚未完成 InitializeComponent 时根控件可能为 null（例如 XAML 解析阶段
+        // 触发的 Checked 事件），此时直接返回，避免 VisualTreeHelper 抛 ArgumentNullException。
+        if (root == null)
+            return;
+
         if (root is T match)
             output.Add(match);
 
