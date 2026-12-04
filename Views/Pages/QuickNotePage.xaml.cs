@@ -533,6 +533,58 @@ public partial class QuickNotePage : Page
         e.Handled = true;
     }
 
+    // ===== 标签栏右键：关闭当前 / 其他 / 左侧 / 右侧 / 全部 =====
+
+    private static QuickNoteTab? GetTabFromMenuItem(object sender)
+        => (sender as MenuItem)?.DataContext as QuickNoteTab;
+
+    /// <summary>
+    /// 批量关闭标签。先 Flush 所有未落盘内容，再逐个走 CloseTab（保证脏标签写盘、
+    /// ActiveTab 自动落到相邻标签），避免右键批量关闭时丢内容。
+    /// </summary>
+    private void CloseTabs(IEnumerable<QuickNoteTab> tabs)
+    {
+        FlushPendingAutoSave();
+        foreach (var tab in tabs.ToList())
+            _vm.CloseTab(tab);
+    }
+
+    private void OnTabCloseCurrent(object sender, RoutedEventArgs e)
+    {
+        var tab = GetTabFromMenuItem(sender);
+        if (tab != null)
+            CloseTabs(new[] { tab });
+    }
+
+    private void OnTabCloseOthers(object sender, RoutedEventArgs e)
+    {
+        var tab = GetTabFromMenuItem(sender);
+        if (tab != null)
+            CloseTabs(_vm.Tabs.Where(t => !ReferenceEquals(t, tab)));
+    }
+
+    private void OnTabCloseLeft(object sender, RoutedEventArgs e)
+    {
+        var tab = GetTabFromMenuItem(sender);
+        if (tab == null)
+            return;
+        var index = _vm.Tabs.IndexOf(tab);
+        if (index > 0)
+            CloseTabs(_vm.Tabs.Take(index));
+    }
+
+    private void OnTabCloseRight(object sender, RoutedEventArgs e)
+    {
+        var tab = GetTabFromMenuItem(sender);
+        if (tab == null)
+            return;
+        var index = _vm.Tabs.IndexOf(tab);
+        if (index >= 0 && index < _vm.Tabs.Count - 1)
+            CloseTabs(_vm.Tabs.Skip(index + 1));
+    }
+
+    private void OnTabCloseAll(object sender, RoutedEventArgs e) => CloseTabs(_vm.Tabs);
+
     private void OnRenameClick(object sender, RoutedEventArgs e)
     {
         if (_vm.SelectedNode == null)
