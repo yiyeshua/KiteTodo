@@ -77,7 +77,9 @@ public partial class SearchPage : Page
                 mainWindow.NavigateTo(typeof(BacklogPage));
                 break;
             case SearchTargetType.Note:
-                SearchNavigationRequest.PendingNoteId = result.Id;
+                // 该类型来自 LiteDB 的旧「记事本」（SearchService 的 _noteService.Search）。
+                // GitHub dev 曾删掉旧页面并把跳转改指 NotebookProPage；合并后旧页面恢复，
+                // 指回原页面才不会「搜到旧笔记却跳到 AINote 笔记本」。
                 mainWindow.NavigateTo(typeof(NotebookPage));
                 break;
             case SearchTargetType.QuickNote:

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
         xmlns:pages="clr-namespace:KiteTodo.Views.Pages"
-        Title="KiteTodo - 风筝待办" Height="680" Width="1000"
+        Title="KiteTodo - 风筝待办" Height="800" Width="1200"
         WindowStartupLocation="CenterScreen"
         ExtendsContentIntoTitleBar="True"
         Background="{DynamicResource CustomWindowBg}">
@@ -49,11 +49,6 @@
                         <ui:SymbolIcon Symbol="Search24"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="MD阅读" TargetPageType="{x:Type pages:MarkdownReaderPage}">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="BookOpen24"/>
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="流程设计" TargetPageType="{x:Type pages:DiagramDesignerPage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="ArrowBidirectionalLeftRight24"/>
@@ -64,14 +59,25 @@
                         <ui:SymbolIcon Symbol="TaskListAdd24"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="记事本" TargetPageType="{x:Type pages:NotebookPage}">
+                <ui:NavigationViewItem Content="笔记本" TargetPageType="{x:Type pages:NotebookProPage}">
                     <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="NoteEdit24"/>
+                        <ui:SymbolIcon Symbol="Notepad24"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="轻量笔记" TargetPageType="{x:Type pages:QuickNotePage}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Document24"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <!-- 合并时恢复：GitHub dev 曾移除这两项，按「两条线功能都留」保留旧页面入口 -->
+                <ui:NavigationViewItem Content="记事本" TargetPageType="{x:Type pages:NotebookPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="NoteEdit24"/>
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="MD阅读" TargetPageType="{x:Type pages:MarkdownReaderPage}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="BookOpen24"/>
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
                 <ui:NavigationViewItem Content="数据导出" TargetPageType="{x:Type pages:ExportPage}">

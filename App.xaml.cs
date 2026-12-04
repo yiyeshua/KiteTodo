@@ -511,7 +511,7 @@ public partial class App : Application
 
     private void ExitApp()
     {
-        if (!NotebookPage.ConfirmPendingChangesForActivePage())
+        if (!NotebookProPage.ConfirmPendingChangesForActivePage())
             return;
 
         // 轻量笔记是自动保存，退出前强制把未到期的改动写回磁盘
